@@ -9,20 +9,15 @@
     "allow": [
       "Read(.)",
       "Bash(find . *)",
-      "Bash(./gradlew:*)",
+      "Bash(./kotlin *)",
+      "Bash(./kotlin.bat *)",
+      "PowerShell(.\\kotlin.bat *)",
+      "PowerShell(./kotlin.bat *)",
       "Bash(docker compose:*)",
-      "Bash(git log:*)",
-      "Bash(git diff:*)",
-      "Bash(git show:*)",
-      "Bash(git blame:*)",
-      "Bash(rm -rf .gradle/configuration-cache)",
       "mcp__ide"
     ],
     "deny": [
-      "Write(.claude/)",
-      "Write(.git/)",
-      "Write(.idea/)",
-      "Bash(git:*)"
+      "Bash(git push:*)"
     ]
   }
 }
