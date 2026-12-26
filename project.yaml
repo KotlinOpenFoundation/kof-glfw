@@ -1,0 +1,8 @@
+modules:
+  - kof-glfw-interop
+#  - kof-glfw-wrapper
+#  - kof-glfw
+  - plugins/glfw-natives
+
+plugins:
+  - ./plugins/glfw-natives

@@ -15,7 +15,7 @@ so you can write Kotlin-first native applications for Windows, macOS, and Linux 
 
 - Kotlin Multiplatform Native targets:
     - Windows MinGW (x64)
-    - macOS (x64, arm64)
+    - macOS (arm64)
     - Linux (x64, arm64)
 - Multiple levels of abstraction for all types of use:
     - 1:1 bindings to the GLFW C API for minimal overhead, maximum flexibility, and control
@@ -43,7 +43,6 @@ plugins {
 
 kotlin {
   mingwX64()
-  macosX64()
   macosArm64()
   linuxX64()
   linuxArm64()
@@ -101,8 +100,8 @@ Notes:
 ## Platform specifics and prerequisites
 
 - Windows (MinGW x64): Requires a Mingw toolchain on the build machine
-  (Gradle will use the platform toolchain configured for Kotlin/Native).
-- macOS (x64/arm64): Ensure Xcode command line tools are installed.
+  (the build uses the platform toolchain configured for Kotlin/Native).
+- macOS (arm64): Ensure Xcode command line tools are installed.
   OpenGL availability varies by macOS version; Vulkan requires MoltenVK.
 - Linux (x64/arm64): Building GLFW from source may require development packages. 
   If you build from source, install common dependencies such as:
@@ -110,16 +109,9 @@ Notes:
     - For Wayland: wayland-protocols, libwayland-dev, libxkbcommon-dev
     - Package names vary by distro.
 
-Depending on how the wrapper is configured, GLFW may be:
-- Linked as a vendored/native artifact bundled by the dependency, or
-- Linked against a system-installed GLFW.
-
-Refer to the project’s Gradle properties or documentation for toggling between vendored and system GLFW if applicable.
-
-## Gradle tips
-
-Incremental development:
-Use Gradle’s run tasks generated per target (e.g., runDebugExecutableMingwX64) to execute your native binaries.
+GLFW is linked statically: the library is embedded in the published klibs,
+so applications don't need GLFW installed or shipped next to them.
+On Linux, the X11 and Wayland system libraries are loaded by GLFW at runtime.
 
 ## Samples
 
@@ -132,17 +124,45 @@ Check the samples directory if provided, or see the basic usage section to start
 
 ## Building from source
 
-If you want to build this project itself:
+The project is built with [Kotlin Toolchain](https://kotlin-toolchain.org/) (Alpha).
+The `./kotlin` (macOS/Linux) and `kotlin.bat` (Windows) wrapper scripts download the pinned toolchain version,
+so nothing needs to be installed upfront.
+
+The project is described by `project.yaml` and a `module.yaml` per module.
+The GLFW static library is provided by the local `plugins/glfw-natives` plugin into `build/deps/glfw`:
+pre-built releases are downloaded for Windows and macOS, and GLFW is compiled from source via CMake
+for the host architecture on Linux.
+
+Build and test the platforms of your host (test binaries of other platforms cannot be linked there):
 
 ```bash
-# macOS/Linux
-./gradlew build
+# Linux (use linuxArm64 on arm64 hosts)
+./kotlin build -p linuxX64
+./kotlin test
+
+# macOS
+./kotlin build -p macosArm64
+./kotlin test
 
 # Windows
-gradlew.bat build
+kotlin.bat build -p mingwX64
+kotlin.bat test
 ```
 
-Artifacts are published via standard Gradle publishing workflows.
+Publishing to GitHub Packages reads the credentials from a git-ignored `local.properties` file
+in the project root (`gpr.user` and `gpr.key` properties):
+
+```bash
+./kotlin publish GitHubPackages
+```
+
+Publishing has to run on macOS, the only host that can build the libraries for all platforms.
+The GLFW static libraries for Linux can only be built on Linux, so put them into `build/deps/glfw/linux/lib-x64`
+and `build/deps/glfw/linux/lib-arm64` first (the CI publish job takes them from the Linux build jobs).
+To try a publication locally, use `./kotlin publish mavenLocal`.
+
+The version is set in `kof-glfw-interop/module.yaml`. For releases, CI derives it from the latest `vX.Y.Z` git tag
+with `.github/scripts/set-version-from-git.sh` (`X.Y.Z` on the tag, `X.Y.(Z+1)-dev` after it).
 
 ## Troubleshooting
 

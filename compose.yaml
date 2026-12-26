@@ -1,27 +1,14 @@
 services:
 
-  linux-build:
+  linux-kotlin:
     build: .
-    command: bash -c "cmake -S . -B build -D BUILD_SHARED_LIBS=ON -D CMAKE_BUILD_TYPE=Release -D GLFW_BUILD_EXAMPLES=OFF -D GLFW_BUILD_TESTS=OFF -D GLFW_BUILD_DOCS=OFF && cmake --build build -j 4"
+    command: bash -c "./kotlin build -p linuxX64 && ./kotlin test -p linuxX64"
     volumes:
       - .:/app
-      - gradle-cache:/root/.gradle
+      - kotlin-cache:/root/.cache
       - konan-cache:/root/.konan
-      - build-cache:/app/.gradle
-    working_dir: /app/kof-glfw-interop/build/lib/glfw/src
-    privileged: true
-
-  linux-gradle:
-    build: .
-    command: ./gradlew build
-    volumes:
-      - .:/app
-      - gradle-cache:/root/.gradle
-      - konan-cache:/root/.konan
-      - build-cache:/app/.gradle
     privileged: true
 
 volumes:
-  gradle-cache:
+  kotlin-cache:
   konan-cache:
-  build-cache:

@@ -1,0 +1,6 @@
+# Kotlin Toolchain wrapper scripts
+/kotlin text eol=lf
+/kotlin.bat text eol=crlf
+
+# shell scripts run inside Linux containers
+*.sh text eol=lf

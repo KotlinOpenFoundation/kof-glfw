@@ -8,9 +8,11 @@ Whether you're fixing a bug, adding a feature, or improving documentation, we ap
 1. Fork the repository and clone your fork.
 2. Create a new branch for your changes.
 3. Make your changes, following the guidelines below.
-4. Run the full build and tests locally before submitting:
+4. Run the build and tests for your platform locally before submitting
+   (see [Building from source](README.md#building-from-source)):
    ```bash
-   ./gradlew build
+   ./kotlin build -p <platform>
+   ./kotlin test
    ```
 5. Open a pull request against `main`.
 
