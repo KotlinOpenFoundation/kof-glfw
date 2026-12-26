@@ -1,8 +1,7 @@
-.gradle
 build/
-!gradle/wrapper/gradle-wrapper.jar
-!**/src/main/**/build/
-!**/src/test/**/build/
+
+# publishing credentials (see README)
+local.properties
 
 ### IntelliJ IDEA ###
 .idea/
@@ -33,7 +32,6 @@ bin/
 /nbbuild/
 /dist/
 /nbdist/
-/.nb-gradle/
 
 ### VS Code ###
 .vscode/

@@ -21,15 +21,18 @@ runs:
         version: ${{ inputs.mesa-version }}
 
     - name: Compile test binary
-      shell: bash
-      run: ./gradlew linkDebugTestMingwX64
+      shell: pwsh
+      run: |
+        # kotlin.bat extracts the toolchain with tar: use Windows' tar.exe, not Git's GNU tar (can't handle C:\ paths)
+        $env:PATH = "$env:SystemRoot\System32;$env:PATH"
+        ./kotlin.bat build -p mingwX64
 
     - name: Copy Mesa DLLs to test binary dir
       shell: pwsh
       run: |
         # Mesa opengl32.dll must be in the same directory as the test executable
         # so it takes precedence over the system opengl32.dll in DLL search order
-        $testBinDir = "${{ github.workspace }}/kof-glfw-interop/build/bin/mingwX64/debugTest"
+        $testBinDir = "${{ github.workspace }}/build/tasks/_kof-glfw-interop_linkMingwX64TestDebug"
         Copy-Item -Path (Join-Path "${{ inputs.mesa-opengl-dir }}" "*.dll") -Destination "$testBinDir" -Force
         Write-Host "Copied Mesa DLLs to '$testBinDir'"
         Get-ChildItem "$testBinDir" -Filter "*.dll" | ForEach-Object { Write-Host "  $_" }

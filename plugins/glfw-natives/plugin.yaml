@@ -1,0 +1,13 @@
+﻿tasks:
+  # Downloads the GLFW release for the host (prebuilt for Windows/macOS, built from source via CMake on Linux)
+  # and generates the GLFW cinterop definition with absolute include/library paths.
+  provideGlfw:
+    action: !io.github.kotlinopenfoundation.glfw.natives.provideGlfw
+      version: ${pluginSettings.version}
+      packageName: ${pluginSettings.packageName}
+      depsDir: ${project.rootDir}/build/deps/glfw
+      defFile: ${taskOutputDir}/glfw.def
+
+generated:
+  cinteropDefinitions:
+    - defFile: ${tasks.provideGlfw.action.defFile}

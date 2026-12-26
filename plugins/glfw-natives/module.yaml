@@ -1,0 +1,4 @@
+product: jvm/amper-plugin
+
+pluginInfo:
+  settingsClass: io.github.kotlinopenfoundation.glfw.natives.GlfwNativesSettings

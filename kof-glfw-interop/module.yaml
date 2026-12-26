@@ -1,0 +1,33 @@
+product:
+  type: kmp/lib
+  platforms: [ mingwX64, linuxX64, linuxArm64, macosArm64 ]
+
+dependencies:
+  - $libs.kotlin.logging
+
+settings:
+  kotlin:
+    version: 2.5.20-Beta1
+    powerAssert: enabled
+  publishing:
+    enabled: true
+    group: io.github.kotlinopenfoundation.glfw
+    version: 0.1.0-SNAPSHOT
+
+repositories:
+  - url: mavenLocal
+    publish: true
+  - id: GitHubPackages
+    url: https://maven.pkg.github.com/KotlinOpenFoundation/glfw
+    publish: true
+    resolve: false
+    credentials:
+      file: ../local.properties
+      usernameKey: gpr.user
+      passwordKey: gpr.key
+
+plugins:
+  glfw-natives:
+    enabled: true
+    version: "3.4"
+    packageName: io.github.kotlinopenfoundation.glfw.cinterop

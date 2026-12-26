@@ -9,10 +9,16 @@ on:
 #    types: [ created ]
 
 env:
-  JDK_VERSION: 25
   GLFW_VERSION: "3.4"
   MESA_VERSION: 24.0.1
   MESA_OPENGL_DIR: ${{ github.workspace }}\mesa
+  KOTLIN_CLI_NO_WELCOME_BANNER: "true"
+  # software OpenGL rendering for the headless tests
+  DISPLAY: :99
+  GALLIUM_DRIVER: llvmpipe
+  LIBGL_ALWAYS_SOFTWARE: 1
+  MESA_GL_VERSION_OVERRIDE: "4.5"
+  MESA_GLSL_VERSION_OVERRIDE: "450"
 
 jobs:
 
@@ -20,30 +26,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ windows-latest, ubuntu-latest, macos-latest ]
+        include:
+          - os: windows-latest
+            kotlin: ./kotlin.bat
+            platforms: -p mingwX64
+          - os: ubuntu-latest
+            kotlin: ./kotlin
+            platforms: -p linuxX64
+          - os: macos-latest
+            kotlin: ./kotlin
+            platforms: -p macosArm64
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-      packages: write
 
     steps:
 
       - name: Checkout sources
         uses: actions/checkout@v6
-
-      - name: Gradle Wrapper Validation
-        uses: gradle/actions/wrapper-validation@v5
-
-      - name: Set up JDK
-        uses: actions/setup-java@v5
-        with:
-          java-version: '${{ env.JDK_VERSION }}'
-          distribution: 'temurin'
-          server-id: GitHubPackages
-          settings-path: ${{ github.workspace }}
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
 
       - name: Setup Linux
         if: runner.os == 'Linux'
@@ -64,62 +64,167 @@ jobs:
 
       - name: Start virtual framebuffer (Linux)
         if: runner.os == 'Linux'
-        run: Xvfb :99 -screen 0 1920x1080x24 > /dev/null 2>&1 &
+        run: Xvfb :99 -screen 0 1920x1080x24 -noreset > /dev/null 2>&1 & # -noreset: tests reconnect after glfwTerminate
+
+      # Windows: the toolchain is already extracted by Setup Windows (in PowerShell, as Git's tar can't extract it)
+      - name: Build
+        shell: bash
+        run: ${{ matrix.kotlin }} build ${{ matrix.platforms }}
 
       - name: Test
-        run: ./gradlew build --scan
-        env:
-          DISPLAY: :99
-          GALLIUM_DRIVER: llvmpipe
-          LIBGL_ALWAYS_SOFTWARE: 1
-          MESA_GL_VERSION_OVERRIDE: "4.5"
-          MESA_GLSL_VERSION_OVERRIDE: "450"
+        shell: bash
+        run: ${{ matrix.kotlin }} test ${{ matrix.platforms }}
 
-      - name: Test Report
-        uses: dorny/test-reporter@v2
-        if: ${{ !cancelled() }}
+      # GLFW static libraries can only be built on Linux; the publish job embeds them into the Linux klibs
+      - name: Upload GLFW static library (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
         with:
-          name: Tests (${{ matrix.os }})
-          reporter: java-junit
-          path: '**/build/test-results/**/TEST-*.xml'
-          fail-on-empty: false
+          name: glfw-${{ matrix.os }}
+          if-no-files-found: error
+          retention-days: 7
+          path: build/deps/glfw/linux/lib-*/libglfw3.a
 
-      - name: Upload test results
+      - name: Upload build logs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: test-results-${{ matrix.os }}
+          name: build-logs-${{ matrix.os }}
           if-no-files-found: ignore
           retention-days: 7
-          path: |
-            **/build/test-results/**/*.xml
-            **/build/reports/tests/**
+          path: build/logs/**
 
-#      - name: Publish to GitHub Packages
-#        run: ./gradlew publish
-#        env:
-#          USERNAME: ${{ github.actor }}
-#          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # Kotlin/Native has no compiler for Linux arm64 hosts, so linuxArm64 is covered in three steps:
+  # GLFW is built on an arm64 runner, the klibs and the test binary on an x64 runner,
+  # and the test binary runs on an arm64 runner again
 
-  dependency-submission:
-    runs-on: ubuntu-latest
+  glfw-linux-arm64:
+    runs-on: ubuntu-24.04-arm
     permissions:
-      contents: write
+      contents: read
 
     steps:
 
       - name: Checkout sources
         uses: actions/checkout@v6
 
-      - name: Setup Java
-        uses: actions/setup-java@v5
+      - name: Setup Linux
+        uses: ./.github/actions/setup-linux
+
+      # only the glfw-natives plugin task, which doesn't need the Kotlin/Native compiler
+      - name: Build GLFW static library
+        run: ./kotlin task :kof-glfw-interop:provideGlfw@glfw-natives
+
+      - name: Upload GLFW static library
+        uses: actions/upload-artifact@v4
         with:
-          distribution: 'temurin'
-          java-version: ${{ env.JDK_VERSION }}
+          name: glfw-ubuntu-24.04-arm
+          if-no-files-found: error
+          retention-days: 7
+          path: build/deps/glfw/linux/lib-*/libglfw3.a
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+  build-linux-arm64:
+    needs: glfw-linux-arm64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
-      - name: Generate and submit dependency graph
-        uses: gradle/actions/dependency-submission@v5
-        continue-on-error: true
+    steps:
+
+      - name: Checkout sources
+        uses: actions/checkout@v6
+
+      - name: Setup Linux
+        uses: ./.github/actions/setup-linux
+
+      - name: Provide GLFW static library
+        uses: actions/download-artifact@v4
+        with:
+          name: glfw-ubuntu-24.04-arm
+          path: build/deps/glfw/linux
+
+      - name: Build
+        run: ./kotlin build -p linuxArm64
+
+      - name: Upload test binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-linux-arm64
+          if-no-files-found: error
+          retention-days: 7
+          path: build/tasks/_kof-glfw-interop_linkLinuxArm64TestDebug/*.kexe
+
+      - name: Upload build logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-linux-arm64
+          if-no-files-found: ignore
+          retention-days: 7
+          path: build/logs/**
+
+  test-linux-arm64:
+    needs: build-linux-arm64
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+
+    steps:
+
+      - name: Checkout sources
+        uses: actions/checkout@v6
+
+      - name: Setup Linux
+        uses: ./.github/actions/setup-linux
+
+      - name: Download test binary
+        uses: actions/download-artifact@v4
+        with:
+          name: test-linux-arm64
+          path: build/test-linux-arm64
+
+      - name: Start virtual framebuffer
+        run: Xvfb :99 -screen 0 1920x1080x24 -noreset > /dev/null 2>&1 & # -noreset: tests reconnect after glfwTerminate
+
+      # run from the module directory, like kotlin test does (tests read testResources/)
+      - name: Test
+        working-directory: kof-glfw-interop
+        run: |
+          # Xvfb was just started (no build in between, unlike the other jobs): wait until it accepts connections
+          for _ in $(seq 30); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 1; done
+          chmod +x ../build/test-linux-arm64/kof-glfw-interop_test.kexe
+          ../build/test-linux-arm64/kof-glfw-interop_test.kexe
+
+  # only a macOS host can build the klibs of all platforms (Kotlin/Native cannot target macOS elsewhere)
+  publish:
+    if: github.event_name == 'release'
+    needs: [ build, test-linux-arm64 ]
+    runs-on: macos-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+
+      - name: Checkout sources
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # tags for the version
+
+      - name: Provide GLFW static libraries for Linux
+        uses: actions/download-artifact@v4
+        with:
+          pattern: glfw-ubuntu-*
+          merge-multiple: true
+          path: build/deps/glfw/linux
+
+      - name: Set version from git tags
+        run: echo "Version $(sh .github/scripts/set-version-from-git.sh kof-glfw-interop/module.yaml)"
+
+      - name: Publish to GitHub Packages
+        run: |
+          printf 'gpr.user=%s\ngpr.key=%s\n' "$USERNAME" "$TOKEN" > local.properties
+          ./kotlin publish GitHubPackages
+        env:
+          USERNAME: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
