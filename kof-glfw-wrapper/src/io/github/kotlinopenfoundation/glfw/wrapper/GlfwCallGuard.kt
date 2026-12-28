@@ -57,6 +57,21 @@ internal inline fun <T> glfwCall(nativeCall: () -> T): T {
 }
 
 /**
+ * Runs [nativeCall], which calls GLFW through the C bindings, with the error handling of the wrapper.
+ *
+ * Use it for GLFW functions the wrapper does not provide: a GLFW error reported during the call is thrown as the
+ * matching [GlfwException].
+ *
+ * An exception thrown by a callback set with a wrapper function is rethrown by the outermost call.
+ * Callbacks passed to the C bindings directly must not throw: their exceptions would propagate through C frames,
+ * which is undefined behavior.
+ *
+ * @return The result of [nativeCall].
+ */
+@GlfwNativeInterop
+fun <T> glfwNativeCall(nativeCall: () -> T): T = glfwCall(nativeCall)
+
+/**
  * Variant of [glfwCall] for calls creating something that GLFW keeps until it is released.
  *
  * GLFW reports some errors, e.g. a failed video mode change, although the creation succeeded.
@@ -75,6 +90,22 @@ internal inline fun <T : Any> glfwCreationCall(noinline release: (T) -> Unit, na
   handleFailuresOfSuccessfulCreation(failures) { release(created) }
   return created
 }
+
+/**
+ * Variant of [glfwNativeCall] for calls creating something that the application has to release.
+ *
+ * A GLFW error is thrown only if nothing was created. Otherwise it is only logged,
+ * as throwing it would lose the only reference to the created object.
+ * If a callback set with a wrapper function failed during the call, [release] is called with the created object
+ * before the failure is rethrown.
+ *
+ * @param release Releases the created object.
+ * @param nativeCall Calls GLFW and returns the created object, or `null` if the creation failed.
+ * @return The created object, or `null` if the creation failed without a GLFW error.
+ */
+@GlfwNativeInterop
+fun <T : Any> glfwNativeCreationCall(release: (T) -> Unit, nativeCall: () -> T?): T? =
+  glfwCreationCall(release, nativeCall)
 
 /** Runs [nativeCall]; the caller must end the call with [leaveGlfwCall], unless the Kotlin part of the call throws. */
 internal inline fun <T> runGlfwCall(nativeCall: () -> T): T {

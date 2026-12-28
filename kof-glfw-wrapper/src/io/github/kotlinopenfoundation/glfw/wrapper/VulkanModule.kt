@@ -6,9 +6,8 @@ import io.github.kotlinopenfoundation.glfw.cinterop.GLFW_TRUE
 import kotlinx.cinterop.*
 
 // GLFW reference: https://www.glfw.org/docs/3.4/group__vulkan.html
-// GLFW declares the functions taking Vulkan types only when the Vulkan headers are included, which the GLFW
-// bindings do not do, so they are not part of the wrapper.
-// Applications can call them through their own bindings with the native pointer of the window handle.
+// The functions taking Vulkan types are in the separate module kof-glfw-vulkan-wrapper,
+// so that only applications using Vulkan depend on the Vulkan bindings.
 
 /**
  * Returns whether the Vulkan loader and any minimally functional ICD have been found.

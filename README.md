@@ -28,6 +28,9 @@ so you can write Kotlin-first native applications for Windows, macOS, and Linux 
 - `kof-geometry` - GLFW-independent geometry value types (vectors, bounds) used by the wrapper
 - `kof-glfw-interop` - C bindings that allow calling GLFW functions from Kotlin/Native directly
 - `kof-glfw-wrapper` - type-safe Kotlin/Native wrapper around the C bindings that maps closely to the GLFW API
+- `kof-glfw-vulkan-wrapper` - wrapper of the GLFW functions using Vulkan types,
+  which come from [kof-vulkan](https://github.com/KotlinOpenFoundation/kof-vulkan),
+  e.g. for creating a Vulkan surface of a window
 - `kof-glfw-kotlin` (planned) - library using GLFW API that provides a more Kotlin-friendly API on top of the wrapper
 
 ## Getting started
@@ -112,7 +115,49 @@ fun main() {
 Notes:
 - You can register callbacks for input, resize, etc. via the corresponding GLFW-style functions
   (e.g., set key callback, framebuffer size callback).
-- To use Vulkan, create a Vulkan instance with required extensions from GLFW and proceed as usual.
+- To use Vulkan, see below.
+
+### 3) Using Vulkan
+
+Add the dependency `io.github.kotlinopenfoundation:kof-glfw-vulkan-wrapper:VERSION`,
+which includes `kof-glfw-wrapper` and the Vulkan bindings `kof-vulkan-interop`.
+The Vulkan bindings are published by a separate project, so add its repository too:
+
+```kotlin
+repositories {
+  maven {
+    url = uri("https://maven.pkg.github.com/kotlinopenfoundation/kof-vulkan")
+    credentials {
+      username = providers.gradleProperty("gpr.user").get()
+      password = providers.gradleProperty("gpr.key").get()
+    }
+  }
+}
+```
+
+The bindings contain no Vulkan functions, only their pointer types, so applications don't link the Vulkan loader.
+Get the functions from GLFW, which loads the Vulkan loader at runtime:
+
+```kotlin
+import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.glfwGetInstanceProcAddress
+import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
+import io.github.kotlinopenfoundation.vulkan.cinterop.PFN_vkCreateInstance
+import kotlinx.cinterop.*
+
+@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class)
+fun loadVkCreateInstance(): PFN_vkCreateInstance =
+  checkNotNull(glfwGetInstanceProcAddress(null, "vkCreateInstance")) { "vkCreateInstance is not available" }
+    .reinterpret()
+```
+
+Create the instance with the extensions returned by `glfwGetRequiredInstanceExtensions()`,
+and the window with the hint `GlfwWindowHint.ClientApi` set to `GlfwClientApi.NoApi`.
+Then `glfwCreateWindowSurface(VulkanInstanceHandle(instance), window)` returns the surface,
+whose `nativePointer` is the `VkSurfaceKHR` to pass to Vulkan functions.
+
+On macOS, MoltenVK is listed as a physical device only
+if the instance is also created with the `VK_KHR_portability_enumeration` extension
+and the flag `VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR`.
 
 ## Platform specifics and prerequisites
 
@@ -150,6 +195,36 @@ The GLFW static library is provided by the local `plugins/glfw-natives` plugin i
 pre-built releases are downloaded for Windows and macOS, and GLFW is compiled from source via CMake
 for the host architecture on Linux.
 
+The Vulkan bindings are resolved from the GitHub Packages of `kof-vulkan`,
+which require a token (classic) with the `read:packages` scope although the package is public.
+Put it into a git-ignored `local.properties` file in the project root;
+without this file, no `kotlin` command can read the project:
+
+```properties
+gpr.user=<GitHub user name>
+gpr.key=<token>
+```
+
+To keep the token in your home directory instead, put these properties into `~/.gradle/gradle.properties`,
+where Gradle projects find them too, and link the file into the project root.
+The link is needed as Kotlin Toolchain reads the credentials of a repository from a single file
+and does not expand `~` or environment variables:
+
+```bash
+# Linux and macOS
+ln -s ~/.gradle/gradle.properties local.properties
+
+# Windows (cmd), a hard link as symbolic links need administrator rights or the developer mode
+mklink /H local.properties "%USERPROFILE%\.gradle\gradle.properties"
+```
+
+A hard link only works on the same drive.
+Some editors replace the file when saving, which detaches a hard link:
+if a renewed token is not picked up, delete `local.properties` and link it again.
+
+The container of `compose.yaml` sees only the project directory, so a symbolic link does not work there:
+use a real `local.properties` file to build with `docker compose`.
+
 Build and test the platforms of your host (test binaries of other platforms cannot be linked there):
 
 ```bash
@@ -166,8 +241,7 @@ kotlin.bat build -p mingwX64
 kotlin.bat test
 ```
 
-Publishing to GitHub Packages reads the credentials from a git-ignored `local.properties` file
-in the project root (`gpr.user` and `gpr.key` properties):
+Publishing to GitHub Packages uses the same credentials, whose token then also needs the `write:packages` scope:
 
 ```bash
 ./kotlin publish GitHubPackages
