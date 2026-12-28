@@ -1,0 +1,24 @@
+# Settings shared by all published library modules, so they are released with the same Kotlin and library version.
+# CI sets settings.publishing.version from the git tags via .github/scripts/set-version-from-git.sh.
+
+settings:
+  kotlin:
+    version: 2.5.20-Beta1
+    powerAssert: enabled
+  publishing:
+    enabled: true
+    group: io.github.kotlinopenfoundation.glfw
+    version: 0.1.0-SNAPSHOT
+
+repositories:
+  - url: mavenLocal
+    publish: true
+  - id: GitHubPackages
+    url: https://maven.pkg.github.com/KotlinOpenFoundation/glfw
+    publish: true
+    resolve: false
+    credentials:
+      # one level below the root, so the path is the same relative to this template and to the modules
+      file: ../local.properties
+      usernameKey: gpr.user
+      passwordKey: gpr.key

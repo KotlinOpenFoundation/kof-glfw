@@ -8,15 +8,31 @@
   "permissions": {
     "allow": [
       "Read(.)",
-      "Bash(find . *)",
+      "Bash(ls *)",
       "Bash(./kotlin *)",
       "Bash(./kotlin.bat *)",
       "PowerShell(.\\kotlin.bat *)",
       "PowerShell(./kotlin.bat *)",
-      "Bash(docker compose:*)",
-      "mcp__ide"
+      "Bash(docker compose *)",
+      "Bash(git log)",
+      "Bash(git diff)",
+      "WebSearch",
+      "WebFetch(domain:www.glfw.org)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebFetch(domain:github.com)",
+      "mcp__ide",
+      "mcp__idea__analyze_calls",
+      "mcp__idea__build_project",
+      "mcp__idea__get_file_problems",
+      "mcp__idea__get_project_dependencies",
+      "mcp__idea__get_project_modules",
+      "mcp__idea__get_symbol_info",
+      "mcp__idea__lint_files",
+      "mcp__idea__search_file",
+      "mcp__idea__search_symbol"
     ],
     "deny": [
+      "Read(./local.properties)",
       "Bash(git push:*)"
     ]
   }

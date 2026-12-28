@@ -175,7 +175,8 @@ private fun download(uri: URI, destination: Path) {
 
 /**
  * Extracts [archive] into [destination], dropping the archive's top-level directory.
- * Existing files are kept.
+ * Existing files are kept, so each entry is written to a temporary file first: an interrupted extraction
+ * must not leave a truncated file that later builds would keep.
  */
 private fun unzipStrippingRoot(archive: Path, destination: Path) {
   val root = destination.toAbsolutePath().normalize()
@@ -187,7 +188,9 @@ private fun unzipStrippingRoot(archive: Path, destination: Path) {
       require(target.startsWith(root)) { "Zip entry outside of destination: ${entry.name}" }
       if (target.exists()) return@forEach
       target.createParentDirectories()
-      Files.copy(zip, target)
+      val partial = target.resolveSibling("${target.name}.part")
+      Files.copy(zip, partial, StandardCopyOption.REPLACE_EXISTING)
+      Files.move(partial, target, StandardCopyOption.ATOMIC_MOVE)
     }
   }
 }

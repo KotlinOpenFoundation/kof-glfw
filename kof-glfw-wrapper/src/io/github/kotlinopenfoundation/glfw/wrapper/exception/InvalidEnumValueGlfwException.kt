@@ -1,0 +1,15 @@
+package io.github.kotlinopenfoundation.glfw.wrapper.exception
+
+import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwErrorCode
+
+/**
+ * One of the arguments to the function was an invalid enum value (`GLFW_INVALID_ENUM`).
+ *
+ * @param message human-readable description of the error
+ * @param cause optional underlying cause
+ * @since GLFW 3.0
+ */
+class InvalidEnumValueGlfwException(
+  message: String? = null,
+  cause: Throwable? = null
+) : GlfwException(message, cause, GlfwErrorCode.InvalidEnum)

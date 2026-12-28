@@ -6,6 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Kotlin Multiplatform Native bindings for GLFW 3.4. Provides type-safe Kotlin/Native wrappers around the GLFW C library for windowing and input. Part of the Kotlin Open Foundation.
 
+Three-tier API design:
+1. **C interop** — 1:1 bindings to the GLFW C API
+2. **Wrapper** — Thin type-safe wrapper around the C bindings
+3. **Kotlin API** — Kotlin-first idiomatic API (planned)
+
 ## Build Commands
 
 Built with [Kotlin Toolchain](https://kotlin-toolchain.org/) (Alpha, version pinned in the `kotlin`/`kotlin.bat` wrappers).
@@ -23,15 +28,25 @@ GLFW is linked statically: the local `plugins/glfw-natives` plugin provides `lib
 
 ### Module Structure
 
-- **`kof-glfw-interop`** — Active module. Low-level C interop bindings generated from `glfw.def`. Package: `io.github.kotlinopenfoundation.glfw.cinterop`.
-- **`kof-glfw-wrapper`** — Planned (commented out in `project.yaml`). Thin type-safe wrapper around C bindings.
-- **`kof-glfw-kotlin`** — Planned (commented out in `project.yaml`). High-level idiomatic Kotlin API.
+- **`kof-geometry`** — GLFW-independent geometry value types:
+  `IntVector2`, `FloatVector2`, `DoubleVector2`, `Bounds`.
+  - Package: `io.github.kotlinopenfoundation.geometry`.
+- **`kof-glfw-interop`** — Low-level C interop bindings generated from `glfw.def`.
+  - Package: `io.github.kotlinopenfoundation.glfw.cinterop`.
+  - GLFW is provisioned by the `plugins/glfw-natives` plugin.
+- **`kof-glfw-wrapper`** — Thin type-safe wrapper around C bindings.
+  - Package: `io.github.kotlinopenfoundation.glfw.wrapper`.
+  - Depends on `kof-glfw-interop` and `kof-geometry`.
+- **`kof-glfw-kotlin`** — High-level idiomatic Kotlin API.
+  - Planned (commented out in `project.yaml`).
+  - Package: `io.github.kotlinopenfoundation.glfw.kotlin`.
+  - Depends on `kof-glfw-wrapper`.
 - **`plugins/glfw-natives`** — Kotlin Toolchain plugin (`jvm/amper-plugin`) that provisions GLFW and generates the cinterop definition.
 
 ### Native Targets
 
 MinGW x64 (Windows), macOS arm64, Linux x64/arm64.
-All configured in `kof-glfw-interop/module.yaml`.
+Configured per module in `module.yaml`.
 
 ### Source Layout
 
@@ -45,19 +60,54 @@ Kotlin Toolchain layout: `src/` (common), `test/` (common tests), `test@linux/`,
 - Do not add `cnames.structs` typealiases (e.g. `GLFWwindow = COpaque`): they shadow the cinterop forward declarations and cause `IrLinkageError` at runtime
 - Kotlin Toolchain does not support test-only cinterop, so Linux tests load OpenGL functions at runtime via `glfwGetProcAddress`
 
+### Wrapper Module Patterns
+
+The wrapper lives under `kof-glfw-wrapper/src/.../wrapper/`:
+
+- **Root package** — Top-level GLFW functions in one file per GLFW reference group (`CoreModule.kt`, `WindowModule.kt`, `MonitorModule.kt`, `InputModule.kt`, `ContextModule.kt`, `VulkanModule.kt`), named like the C functions (`glfwCreateWindow`, ...). Typed queries (`GlfwWindowAttribute`, `GlfwSettableWindowAttribute`, `GlfwInputMode`) are sealed classes with a data object per GLFW constant. `GlfwCallGuard.kt` holds the error handling, `GlfwNativeInterop.kt` the opt-in marker.
+- **`enums/`** — Enum classes wrapping GLFW integer constants in a `glfwValue: Int` property. Enums used as hint, attribute or input mode values implement `GlfwValue`; several enums have a `fromGlfwValue()` companion for reverse lookup. `GlfwModifierKey` is a value class over bitmask flags.
+- **`exception/`** — sealed `GlfwException` base class with 14 typed subclasses, one per `GlfwErrorCode`. All extend `RuntimeException`.
+- **`hints/`** — Window and init hints (`GlfwWindowHint`, `GlfwInitHint`) as sealed classes with a data object per hint, and the internal value conversions (`mapToGlfwInt.kt`).
+- **`types/`** — Handle types (`GlfwWindowHandle`, `GlfwMonitorHandle`, `GlfwCursorHandle`
+  as inline value classes with an `internal` `CPointer`),
+  data classes (`GlfwVideoMode`, `GlfwImage`, `GlfwGamepadState`, `GlfwGammaRamp`, `GlfwError`, `GlfwVersion`),
+  the `JoystickHatState` value class and the internal `CallbackStore`.
+  Positions, sizes and areas use the `kof-geometry` types.
+
+Key conventions:
+- Wrapper types are prefixed with `Glfw`, except joystick types (`Joystick`, `JoystickButtonState`, `JoystickHatDirection`, `JoystickHatState`) and `MemoryAllocator`
+- The public API must not expose C interop types; the exceptions (OpenGL proc address, custom allocator, `nativePointer` of the handles) are marked `@GlfwNativeInterop` (opt-in). GLFW functions taking Vulkan types are not wrapped, as the bindings do not include the Vulkan headers; the deprecated `glfwSetCharModsCallback` is not wrapped either
+- User pointers hold Kotlin objects (`Any?`) kept on the Kotlin side; per-object callbacks and user data are released by `glfwDestroyWindow`, `glfwTerminate` and monitor/joystick disconnection (`glfwInit` installs the monitor callback, the joystick callback is installed once joysticks are used, as it initializes joystick support)
+- `@OptIn(ExperimentalForeignApi::class)` on all FFI-touching code
+- KDoc on all public APIs with `@property`, `@since`, and GLFW doc references; each module file references its GLFW reference group in a `// GLFW reference:` line instead of section banners
+- Every native call goes through `glfwCall { }` (`GlfwCallGuard.kt`), which throws the `GlfwException` for the error GLFW reported during the call (logged at DEBUG via `kotlin-logging`); an error left by an earlier direct GLFW call is only logged
+- Calls creating something GLFW keeps (`glfwInit`, windows, cursors) go through `glfwCreationCall(release) { }` instead: errors GLFW reports although the creation succeeded are only logged, and the created object is released before a callback failure is rethrown
+- Callback bodies passed to `staticCFunction` run in `captureCallbackFailure { }`: Kotlin exceptions must not propagate through C frames, so a failure is rethrown by the outermost `glfwCall` after the dispatching GLFW call returns; calls nested in callbacks throw only their own GLFW error
+- Input, monitor, joystick, window close and window content scale callback bodies live in internal `dispatch*Event` functions that the `staticCFunction`s forward to; tests call them directly, as GLFW cannot inject these events. Other window callbacks are tested on the GLFW Null platform (`withNullPlatform` test fixture), which delivers window events synchronously on every OS
+
 ### Build Configuration
 
-- Kotlin version: `settings.kotlin.version` in `module.yaml`
+- Shared settings of the library modules (Kotlin version, power assert, publishing, repositories): `templates/published-library.module-template.yaml`, applied by each `module.yaml`
 - Version catalog: `libs.versions.toml` (referenced as `$libs.<alias>`)
 - Power assert enabled for test assertions
-- Publishing version: `settings.publishing.version` in `module.yaml`; for releases CI sets it from the latest `vX.Y.Z` git tag via `.github/scripts/set-version-from-git.sh`
+- `kof-glfw-wrapper` exports its `kof-glfw-interop` and `kof-geometry` dependencies,
+  as its public API exposes their types
+- Publishing version: `settings.publishing.version` in the module template; for releases CI sets it from the latest `vX.Y.Z` git tag via `.github/scripts/set-version-from-git.sh`
 - Publishing only works on macOS (needs the Linux `libglfw3.a` in `build/deps/glfw/linux/`); GitHub Packages credentials in git-ignored `local.properties` (`gpr.user`, `gpr.key`)
+
+### Code
+
+- Comments explain why, briefly; match the density and tone of the surrounding code.
+  Comments and Markdown prose (README, CLAUDE.md) have one sentence per line, of at most 120 columns.
+  A longer sentence breaks after a comma, colon or semicolon, else before a conjunction or a phrase,
+  never inside a code span, link or parenthesis, and not wherever the limit falls;
+  a Markdown continuation line must not start with a Markdown marker.
 
 ### CI
 
 GitHub Actions (`.github/workflows/build.yaml`)
 - One job per host platform (Windows, Linux x64, macOS), each building and testing it
-- Linux arm64: Kotlin/Native has no Linux arm64 host compiler, so GLFW is built on `ubuntu-24.04-arm` (`kotlin task :kof-glfw-interop:provideGlfw@glfw-natives`), the test binary is linked on x64 and run on `ubuntu-24.04-arm`
+- Linux arm64: Kotlin/Native has no Linux arm64 host compiler, so GLFW is built on `ubuntu-24.04-arm` (`kotlin task :kof-glfw-interop:provideGlfw@glfw-natives`), the test binaries are linked on x64 and run on `ubuntu-24.04-arm`
 - On Windows, `kotlin.bat` must first run from PowerShell/cmd with `System32` first on `PATH`: Git Bash's GNU tar can't extract the toolchain
 - `publish` job (macOS, release events only) embeds the Linux static libraries from the Linux jobs and publishes
 - Windows and Linux tests use Mesa for software OpenGL rendering in headless mode
