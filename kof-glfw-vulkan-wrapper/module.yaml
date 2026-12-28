@@ -1,0 +1,19 @@
+product:
+  type: kmp/lib
+  platforms: [ mingwX64, linuxX64, linuxArm64, macosArm64 ]
+
+apply:
+  - //templates/published-library.module-template.yaml
+
+dependencies:
+  - //kof-glfw-wrapper: exported
+  - $libs.kof.vulkan.interop: exported
+
+repositories:
+  - id: KofVulkanGitHubPackages
+    url: https://maven.pkg.github.com/kotlinopenfoundation/kof-vulkan
+    credentials:
+      # GitHub Packages requires a token with the read:packages scope also for public packages
+      file: ../local.properties
+      usernameKey: gpr.user
+      passwordKey: gpr.key

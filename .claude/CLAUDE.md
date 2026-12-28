@@ -37,6 +37,10 @@ GLFW is linked statically: the local `plugins/glfw-natives` plugin provides `lib
 - **`kof-glfw-wrapper`** — Thin type-safe wrapper around C bindings.
   - Package: `io.github.kotlinopenfoundation.glfw.wrapper`.
   - Depends on `kof-glfw-interop` and `kof-geometry`.
+- **`kof-glfw-vulkan-wrapper`** — Thin wrapper around the four GLFW functions using Vulkan types.
+  - Package: `io.github.kotlinopenfoundation.glfw.vulkan.wrapper`.
+  - Depends on `kof-glfw-wrapper` and on `kof-vulkan-interop` of the separate `kof-vulkan` project,
+    which binds the Vulkan types.
 - **`kof-glfw-kotlin`** — High-level idiomatic Kotlin API.
   - Planned (commented out in `project.yaml`).
   - Package: `io.github.kotlinopenfoundation.glfw.kotlin`.
@@ -56,6 +60,9 @@ Kotlin Toolchain layout: `src/` (common), `test/` (common tests), `test@linux/`,
 
 - `glfw.def` is not in the repo: the plugin's `provideGlfw` task generates it (with `staticLibraries`/`libraryPaths` for each target whose `libglfw3.a` is available) into its task output and contributes it via `generated.cinteropDefinitions`; edit `glfwDefinition` in `plugins/glfw-natives/src/provideGlfw.kt` to change it
 - Bindings package: `plugins.glfw-natives.packageName` in `kof-glfw-interop/module.yaml`
+- `glfw3.h` declares the functions using Vulkan types only after the Vulkan header, so the definition fakes that header
+  with opaque types; the bindings neither contain the Vulkan API nor need the Vulkan loader for linking.
+  A GLFW update that uses another Vulkan type needs another fake type there
 - Platform-specific compiler/linker options are set per target in the generated `.def`
 - Do not add `cnames.structs` typealiases (e.g. `GLFWwindow = COpaque`): they shadow the cinterop forward declarations and cause `IrLinkageError` at runtime
 - Kotlin Toolchain does not support test-only cinterop, so Linux tests load OpenGL functions at runtime via `glfwGetProcAddress`
@@ -75,12 +82,15 @@ The wrapper lives under `kof-glfw-wrapper/src/.../wrapper/`:
   Positions, sizes and areas use the `kof-geometry` types.
 
 Key conventions:
-- Wrapper types are prefixed with `Glfw`, except joystick types (`Joystick`, `JoystickButtonState`, `JoystickHatDirection`, `JoystickHatState`) and `MemoryAllocator`
-- The public API must not expose C interop types; the exceptions (OpenGL proc address, custom allocator, `nativePointer` of the handles) are marked `@GlfwNativeInterop` (opt-in). GLFW functions taking Vulkan types are not wrapped, as the bindings do not include the Vulkan headers; the deprecated `glfwSetCharModsCallback` is not wrapped either
+- Wrapper types are prefixed with `Glfw`, except joystick types (`Joystick`, `JoystickButtonState`, `JoystickHatDirection`, `JoystickHatState`), `MemoryAllocator` and the types of `kof-glfw-vulkan-wrapper`, which are prefixed with `Vulkan`
+- The public API must not expose C interop types; the exceptions (OpenGL proc address, custom allocator, `nativePointer` of the handles) are marked `@GlfwNativeInterop` (opt-in). GLFW functions taking Vulkan types are in `kof-glfw-vulkan-wrapper`, which wraps the Vulkan handles in value classes: only their constructors and `nativePointer`, function pointers and the Vulkan allocator are marked `@GlfwNativeInterop`; the deprecated `glfwSetCharModsCallback` is not wrapped
 - User pointers hold Kotlin objects (`Any?`) kept on the Kotlin side; per-object callbacks and user data are released by `glfwDestroyWindow`, `glfwTerminate` and monitor/joystick disconnection (`glfwInit` installs the monitor callback, the joystick callback is installed once joysticks are used, as it initializes joystick support)
 - `@OptIn(ExperimentalForeignApi::class)` on all FFI-touching code
 - KDoc on all public APIs with `@property`, `@since`, and GLFW doc references; each module file references its GLFW reference group in a `// GLFW reference:` line instead of section banners
 - Every native call goes through `glfwCall { }` (`GlfwCallGuard.kt`), which throws the `GlfwException` for the error GLFW reported during the call (logged at DEBUG via `kotlin-logging`); an error left by an earlier direct GLFW call is only logged
+- Other modules use the public, opt-in `glfwNativeCall { }` and `glfwNativeCreationCall(release) { }` instead,
+  as `glfwCall` and `glfwCreationCall` are internal
+- The tests of `kof-glfw-vulkan-wrapper` replace the Vulkan loader with `FakeVulkan`, so they need no Vulkan driver
 - Calls creating something GLFW keeps (`glfwInit`, windows, cursors) go through `glfwCreationCall(release) { }` instead: errors GLFW reports although the creation succeeded are only logged, and the created object is released before a callback failure is rethrown
 - Callback bodies passed to `staticCFunction` run in `captureCallbackFailure { }`: Kotlin exceptions must not propagate through C frames, so a failure is rethrown by the outermost `glfwCall` after the dispatching GLFW call returns; calls nested in callbacks throw only their own GLFW error
 - Input, monitor, joystick, window close and window content scale callback bodies live in internal `dispatch*Event` functions that the `staticCFunction`s forward to; tests call them directly, as GLFW cannot inject these events. Other window callbacks are tested on the GLFW Null platform (`withNullPlatform` test fixture), which delivers window events synchronously on every OS
@@ -89,9 +99,13 @@ Key conventions:
 
 - Shared settings of the library modules (Kotlin version, power assert, publishing, repositories): `templates/published-library.module-template.yaml`, applied by each `module.yaml`
 - Version catalog: `libs.versions.toml` (referenced as `$libs.<alias>`)
+- Dependency on `kof-vulkan` with its GitHub Packages repository: `kof-glfw-vulkan-wrapper/module.yaml`.
+  The repository needs credentials in `local.properties`: without this file, every `kotlin` command fails.
+  It may be a link to `~/.gradle/gradle.properties` (see README), as Kotlin Toolchain supports no fallback file;
+  CI jobs write it with the `setup-github-packages` action
 - Power assert enabled for test assertions
 - `kof-glfw-wrapper` exports its `kof-glfw-interop` and `kof-geometry` dependencies,
-  as its public API exposes their types
+  as its public API exposes their types; `kof-glfw-vulkan-wrapper` exports its dependencies for the same reason
 - Publishing version: `settings.publishing.version` in the module template; CI sets it from the latest `vX.Y.Z` git tag via `.github/scripts/set-version-from-git.sh`
 - Publishing only works on macOS (needs the Linux `libglfw3.a` in `build/deps/glfw/linux/`); GitHub Packages credentials in git-ignored `local.properties` (`gpr.user`, `gpr.key`)
 

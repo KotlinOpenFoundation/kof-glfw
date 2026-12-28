@@ -7,6 +7,7 @@ import io.github.kotlinopenfoundation.glfw.wrapper.exception.InvalidValueGlfwExc
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.NotInitializedGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwError
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.toKString
 import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds
 
@@ -35,6 +36,22 @@ class GlfwErrorHandlingTest {
     assertFailsWith<NotInitializedGlfwException> { glfwGetMonitors() }
 
     assertNull(glfwGetError())
+  }
+
+  @Test
+  @OptIn(GlfwNativeInterop::class)
+  fun `a native call returns the result of the called GLFW function`() {
+    val result = glfwNativeCall { io.github.kotlinopenfoundation.glfw.cinterop.glfwGetVersionString()?.toKString() }
+
+    assertEquals(glfwGetVersionString(), result)
+  }
+
+  @Test
+  @OptIn(GlfwNativeInterop::class)
+  fun `a native call throws the exception of the error GLFW reported during it`() {
+    assertFailsWith<NotInitializedGlfwException> {
+      glfwNativeCall { io.github.kotlinopenfoundation.glfw.cinterop.glfwPollEvents() }
+    }
   }
 
   @Test
@@ -247,6 +264,28 @@ class GlfwErrorHandlingTest {
     }
 
     assertEquals(listOf("created"), released)
+  }
+
+  @Test
+  @OptIn(GlfwNativeInterop::class)
+  fun `a native creation call returns the created object although GLFW reported an error`() = withGlfw {
+    val created = glfwNativeCreationCall(release = { fail("released $it") }) {
+      io.github.kotlinopenfoundation.glfw.cinterop.glfwWindowHint(0, 0)
+      "created"
+    }
+
+    assertEquals("created", created)
+  }
+
+  @Test
+  @OptIn(GlfwNativeInterop::class)
+  fun `a native creation call that creates nothing throws the reported error`() = withGlfw {
+    assertFailsWith<InvalidEnumValueGlfwException> {
+      glfwNativeCreationCall<String>(release = { fail("released $it") }) {
+        io.github.kotlinopenfoundation.glfw.cinterop.glfwWindowHint(0, 0)
+        null
+      }
+    }
   }
 
   @Test

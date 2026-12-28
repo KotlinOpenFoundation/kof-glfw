@@ -1,0 +1,12 @@
+name: 'Setup GitHub Packages'
+description: 'Provide the credentials for resolving kof-vulkan from GitHub Packages (the job needs packages: read)'
+runs:
+  using: "composite"
+  steps:
+    # every kotlin command needs the file, as reading the project fails without it
+    - name: Write credentials
+      shell: bash
+      run: printf 'gpr.user=%s\ngpr.key=%s\n' "$USERNAME" "$TOKEN" > local.properties
+      env:
+        USERNAME: ${{ github.actor }}
+        TOKEN: ${{ github.token }}

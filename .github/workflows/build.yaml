@@ -39,11 +39,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
+      packages: read
 
     steps:
 
       - name: Checkout sources
         uses: actions/checkout@v6
+
+      - name: Setup GitHub Packages
+        uses: ./.github/actions/setup-github-packages
 
       - name: Setup Linux
         if: runner.os == 'Linux'
@@ -102,11 +106,15 @@ jobs:
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
+      packages: read
 
     steps:
 
       - name: Checkout sources
         uses: actions/checkout@v6
+
+      - name: Setup GitHub Packages
+        uses: ./.github/actions/setup-github-packages
 
       - name: Setup Linux
         uses: ./.github/actions/setup-linux
@@ -128,11 +136,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: read
 
     steps:
 
       - name: Checkout sources
         uses: actions/checkout@v6
+
+      - name: Setup GitHub Packages
+        uses: ./.github/actions/setup-github-packages
 
       - name: Setup Linux
         uses: ./.github/actions/setup-linux
@@ -155,6 +167,7 @@ jobs:
           path: |
             build/tasks/_kof-glfw-interop_linkLinuxArm64TestDebug/*.kexe
             build/tasks/_kof-glfw-wrapper_linkLinuxArm64TestDebug/*.kexe
+            build/tasks/_kof-glfw-vulkan-wrapper_linkLinuxArm64TestDebug/*.kexe
 
       - name: Upload build logs
         if: ${{ !cancelled() }}
@@ -202,6 +215,12 @@ jobs:
         run: |
           chmod +x ../build/test-linux-arm64/_kof-glfw-wrapper_linkLinuxArm64TestDebug/kof-glfw-wrapper_test.kexe
           ../build/test-linux-arm64/_kof-glfw-wrapper_linkLinuxArm64TestDebug/kof-glfw-wrapper_test.kexe
+
+      - name: Test Vulkan wrapper
+        working-directory: kof-glfw-vulkan-wrapper
+        run: |
+          chmod +x ../build/test-linux-arm64/_kof-glfw-vulkan-wrapper_linkLinuxArm64TestDebug/kof-glfw-vulkan-wrapper_test.kexe
+          ../build/test-linux-arm64/_kof-glfw-vulkan-wrapper_linkLinuxArm64TestDebug/kof-glfw-vulkan-wrapper_test.kexe
 
   # only a macOS host can build the klibs of all platforms (Kotlin/Native cannot target macOS elsewhere)
   # pushes to main publish a snapshot, releases the version of their tag

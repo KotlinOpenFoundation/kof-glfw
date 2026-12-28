@@ -2,7 +2,9 @@
 # https://kotlin-toolchain.org/latest/user-guide/dependencies/
 
 [versions]
+kof-vulkan = "0.1.0-SNAPSHOT"
 kotlin-logging = "8.0.7"
 
 [libraries]
+kof-vulkan-interop = { module = "io.github.kotlinopenfoundation:kof-vulkan-interop", version.ref = "kof-vulkan" }
 kotlin-logging = { module = "io.github.oshai:kotlin-logging", version.ref = "kotlin-logging" }
