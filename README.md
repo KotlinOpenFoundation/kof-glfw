@@ -25,41 +25,49 @@ so you can write Kotlin-first native applications for Windows, macOS, and Linux 
 
 ## Modules
 
-- `glfw-interop` - C bindings that allow calling GLFW functions from Kotlin/Native directly
-- `glfw-wrapper` - type-safe Kotlin/Native wrapper around the C bindings that maps closely to the GLFW API
-- `glfw-kotlin` - library using GLFW API that provides a more Kotlin-friendly API on top of the wrapper
+- `kof-geometry` - GLFW-independent geometry value types (vectors, bounds) used by the wrapper
+- `kof-glfw-interop` - C bindings that allow calling GLFW functions from Kotlin/Native directly
+- `kof-glfw-wrapper` - type-safe Kotlin/Native wrapper around the C bindings that maps closely to the GLFW API
+- `kof-glfw-kotlin` (planned) - library using GLFW API that provides a more Kotlin-friendly API on top of the wrapper
 
 ## Getting started
 
 ### 1) Add the dependency
 
-Use Gradle Kotlin DSL. Replace GROUP, ARTIFACT, and VERSION with the actual coordinates.
+Use Gradle Kotlin DSL. Replace VERSION with the version to use.
 
 ```kotlin
 // build.gradle.kts (consumer project) 
 plugins {
-  kotlin("multiplatform") version "2.2.0"
+  kotlin("multiplatform") version "2.5.20-Beta1"
 }
 
 kotlin {
-  mingwX64()
-  macosArm64()
-  linuxX64()
-  linuxArm64()
+  listOf(mingwX64(), macosArm64(), linuxX64(), linuxArm64()).forEach { target ->
+    target.binaries.executable()
+  }
 
   sourceSets {
     commonMain.dependencies {
-      implementation("io.github.kotlinopenfoundation.glfw:glfw-kotlin:0.1.0-dev")
+      implementation("io.github.kotlinopenfoundation.glfw:kof-glfw-wrapper:VERSION")
     }
   }
 }
 
 repositories {
+  mavenCentral()
   maven {
     url = uri("https://maven.pkg.github.com/KotlinOpenFoundation/glfw")
+    // GitHub Packages requires a token with the read:packages scope also for public packages
+    credentials {
+      username = providers.gradleProperty("gpr.user").get()
+      password = providers.gradleProperty("gpr.key").get()
+    }
   }
 }
 ```
+
+The libraries are built with Kotlin 2.5.20-Beta1, and older Kotlin compilers may not be able to use them.
 
 If you only target a subset of platforms, keep only the relevant targets.
 
@@ -72,22 +80,27 @@ Below is a minimal example showing the typical GLFW lifecycle:
 3) run a loop
 4) then clean up
 
-The exact API names may mirror GLFW closely.
+The functions of the wrapper are named like the GLFW C functions.
 
 ```kotlin
 // src/nativeMain/kotlin/Main.kt
+import io.github.kotlinopenfoundation.geometry.IntVector2
+import io.github.kotlinopenfoundation.glfw.wrapper.*
+
 fun main() {
-  Glfw().use { glfw ->
-    Window.create(Size2D(800, 600), "Hello World").use { window ->
-      // Initialize here      
-      window.current = true
-      glfw.swapInterval = 1
-      while (!window.shouldClose) {
-        // Render here
-        window.swapBuffers()
-        glfw.pollEvents()
-      }
+  glfwInit()
+  try {
+    val window = glfwCreateWindow(IntVector2(800, 600), "Hello World")
+    glfwMakeContextCurrent(window)
+    glfwSwapInterval(1)
+    // Initialize here
+    while (!glfwWindowShouldClose(window)) {
+      // Render here
+      glfwSwapBuffers(window)
+      glfwPollEvents()
     }
+  } finally {
+    glfwTerminate()
   }
 }
 ```
@@ -161,8 +174,9 @@ The GLFW static libraries for Linux can only be built on Linux, so put them into
 and `build/deps/glfw/linux/lib-arm64` first (the CI publish job takes them from the Linux build jobs).
 To try a publication locally, use `./kotlin publish mavenLocal`.
 
-The version is set in `kof-glfw-interop/module.yaml`. For releases, CI derives it from the latest `vX.Y.Z` git tag
-with `.github/scripts/set-version-from-git.sh` (`X.Y.Z` on the tag, `X.Y.(Z+1)-dev` after it).
+The version of all modules is set in `templates/published-library.module-template.yaml`.
+For releases, CI derives it from the latest `vX.Y.Z` git tag with `.github/scripts/set-version-from-git.sh`
+(`X.Y.Z` on the tag, `X.Y.(Z+1)-dev` after it).
 
 ## Troubleshooting
 

@@ -1,0 +1,11 @@
+product:
+  type: kmp/lib
+  platforms: [ mingwX64, linuxX64, linuxArm64, macosArm64 ]
+
+apply:
+  - //templates/published-library.module-template.yaml
+
+dependencies:
+  - //kof-geometry: exported
+  - //kof-glfw-interop: exported
+  - $libs.kotlin.logging

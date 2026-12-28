@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sets settings.publishing.version of the given module.yaml from the git tags (vX.Y.Z) and prints it,
+# Sets settings.publishing.version of the given module.yaml or module template from the git tags (vX.Y.Z) and prints it,
 # as Kotlin Toolchain only supports a fixed version string:
 #   - commit with tag vX.Y.Z (clean checkout)  -> X.Y.Z
 #   - commits after the latest tag              -> X.Y.(Z+1)-dev
@@ -8,7 +8,7 @@
 # Requires the full git history (actions/checkout with fetch-depth: 0).
 set -eu
 
-module_file=${1:?usage: $0 <module.yaml>}
+module_file=${1:?usage: $0 <module.yaml or module template>}
 
 if tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null); then
   base=${tag#v}

@@ -1,6 +1,7 @@
 modules:
+  - kof-geometry
   - kof-glfw-interop
-#  - kof-glfw-wrapper
+  - kof-glfw-wrapper
 #  - kof-glfw
   - plugins/glfw-natives
 
