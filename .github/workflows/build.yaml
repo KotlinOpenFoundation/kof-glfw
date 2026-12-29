@@ -165,6 +165,38 @@ jobs:
           retention-days: 7
           path: build/logs/**
 
+  # GitHub cannot read the dependencies of Kotlin Toolchain, which Dependabot alerts and the SBOM export need
+  dependency-submission:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # submission of the dependencies
+      packages: read
+
+    steps:
+
+      - name: Checkout sources
+        uses: actions/checkout@v6
+
+      - name: Setup GitHub Packages
+        uses: ./.github/actions/setup-github-packages
+
+      # also for pull requests, to notice an output that the script does not know
+      - name: Create dependency snapshot
+        shell: bash # fails if a command of a pipe fails
+        run: |
+          modules=(kof-*)
+          ./kotlin show dependencies --scope=runtime "${modules[@]/#/--module=}" > dependencies.txt
+          python3 .github/scripts/create-dependency-snapshot.py < dependencies.txt > dependency-snapshot.json
+          jq --raw-output '.manifests[].resolved[].package_url' dependency-snapshot.json | sort --unique
+
+      # GitHub only uses the dependencies of the default branch for alerts
+      - name: Submit dependency snapshot
+        if: github.event_name == 'push'
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/dependency-graph/snapshots" --input dependency-snapshot.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # Kotlin/Native has no compiler for Linux arm64 hosts, so linuxArm64 is covered in three steps:
   # GLFW is built on an arm64 runner, the klibs and the test binary on an x64 runner,
   # and the test binary runs on an arm64 runner again
