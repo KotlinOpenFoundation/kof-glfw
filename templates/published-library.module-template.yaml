@@ -7,14 +7,15 @@ settings:
     powerAssert: enabled
   publishing:
     enabled: true
-    group: io.github.kotlinopenfoundation.glfw
+    group: io.github.kotlinopenfoundation
     version: 0.1.0-SNAPSHOT
 
 repositories:
   - url: mavenLocal
     publish: true
   - id: GitHubPackages
-    url: https://maven.pkg.github.com/KotlinOpenFoundation/glfw
+    # GitHub Packages requires the owner in lowercase
+    url: https://maven.pkg.github.com/kotlinopenfoundation/kof-glfw
     publish: true
     resolve: false
     credentials:
