@@ -49,7 +49,7 @@ kotlin {
 
   sourceSets {
     commonMain.dependencies {
-      implementation("io.github.kotlinopenfoundation.glfw:kof-glfw-wrapper:VERSION")
+      implementation("io.github.kotlinopenfoundation:kof-glfw-wrapper:VERSION")
     }
   }
 }
@@ -57,7 +57,7 @@ kotlin {
 repositories {
   mavenCentral()
   maven {
-    url = uri("https://maven.pkg.github.com/KotlinOpenFoundation/glfw")
+    url = uri("https://maven.pkg.github.com/kotlinopenfoundation/kof-glfw")
     // GitHub Packages requires a token with the read:packages scope also for public packages
     credentials {
       username = providers.gradleProperty("gpr.user").get()
@@ -70,6 +70,10 @@ repositories {
 The libraries are built with Kotlin 2.5.20-Beta1, and older Kotlin compilers may not be able to use them.
 
 If you only target a subset of platforms, keep only the relevant targets.
+
+Every push to `main` publishes a snapshot, e.g. `0.1.0-SNAPSHOT`, from the same repository.
+Snapshots change without notice.
+Gradle caches them for 24 hours; run it with `--refresh-dependencies` to get the latest one.
 
 ### 2) Basic usage example
 
@@ -175,8 +179,9 @@ and `build/deps/glfw/linux/lib-arm64` first (the CI publish job takes them from 
 To try a publication locally, use `./kotlin publish mavenLocal`.
 
 The version of all modules is set in `templates/published-library.module-template.yaml`.
-For releases, CI derives it from the latest `vX.Y.Z` git tag with `.github/scripts/set-version-from-git.sh`
-(`X.Y.Z` on the tag, `X.Y.(Z+1)-dev` after it).
+CI derives it from the latest `vX.Y.Z` git tag with `.github/scripts/set-version-from-git.sh`:
+pushes to `main` publish `X.Y.(Z+1)-SNAPSHOT` (`0.1.0-SNAPSHOT` while there is no tag).
+To release `X.Y.Z`, publish a GitHub release with the tag `vX.Y.Z`.
 
 ## Troubleshooting
 

@@ -92,7 +92,7 @@ Key conventions:
 - Power assert enabled for test assertions
 - `kof-glfw-wrapper` exports its `kof-glfw-interop` and `kof-geometry` dependencies,
   as its public API exposes their types
-- Publishing version: `settings.publishing.version` in the module template; for releases CI sets it from the latest `vX.Y.Z` git tag via `.github/scripts/set-version-from-git.sh`
+- Publishing version: `settings.publishing.version` in the module template; CI sets it from the latest `vX.Y.Z` git tag via `.github/scripts/set-version-from-git.sh`
 - Publishing only works on macOS (needs the Linux `libglfw3.a` in `build/deps/glfw/linux/`); GitHub Packages credentials in git-ignored `local.properties` (`gpr.user`, `gpr.key`)
 
 ### Code
@@ -109,7 +109,7 @@ GitHub Actions (`.github/workflows/build.yaml`)
 - One job per host platform (Windows, Linux x64, macOS), each building and testing it
 - Linux arm64: Kotlin/Native has no Linux arm64 host compiler, so GLFW is built on `ubuntu-24.04-arm` (`kotlin task :kof-glfw-interop:provideGlfw@glfw-natives`), the test binaries are linked on x64 and run on `ubuntu-24.04-arm`
 - On Windows, `kotlin.bat` must first run from PowerShell/cmd with `System32` first on `PATH`: Git Bash's GNU tar can't extract the toolchain
-- `publish` job (macOS, release events only) embeds the Linux static libraries from the Linux jobs and publishes
+- `publish` job (macOS, not for pull requests) embeds the Linux static libraries from the Linux jobs and publishes: pushes to `main` a `-SNAPSHOT`, GitHub releases the version of their `vX.Y.Z` tag
 - Windows and Linux tests use Mesa for software OpenGL rendering in headless mode
 
 ## For AI Assistants
