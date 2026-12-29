@@ -18,6 +18,7 @@ Built with [Kotlin Toolchain](https://kotlin-toolchain.org/) (Alpha, version pin
 ```bash
 ./kotlin build -p <platform> # Build for the host platform (mingwX64, linuxX64, linuxArm64, macosArm64); test binaries of other platforms cannot be linked
 ./kotlin test                # Run tests for the current platform
+./kotlin check detekt        # Static analysis of all modules (configuration: detekt.yml)
 ```
 
 On Windows use `kotlin.bat`.
@@ -45,6 +46,8 @@ GLFW is linked statically: the local `plugins/glfw-natives` plugin provides `lib
   - Planned (commented out in `project.yaml`).
   - Package: `io.github.kotlinopenfoundation.glfw.kotlin`.
   - Depends on `kof-glfw-wrapper`.
+- **`plugins/detekt`** — Kotlin Toolchain plugin that registers the `detekt` check,
+  enabled for the library modules by the module template and for `plugins/glfw-natives` by its `module.yaml`.
 - **`plugins/glfw-natives`** — Kotlin Toolchain plugin (`jvm/amper-plugin`) that provisions GLFW and generates the cinterop definition.
 
 ### Native Targets
@@ -106,6 +109,10 @@ Key conventions:
   It may be a link to `~/.gradle/gradle.properties` (see README), as Kotlin Toolchain supports no fallback file;
   CI jobs write it with the `setup-github-packages` action
 - Power assert enabled for test assertions
+- detekt runs without type information, as it cannot read Kotlin/Native libraries:
+  rules needing it, such as the one for `!!`, are silently skipped
+- `test-settings@linuxX64` of the module template links the tests without `--gc-sections`,
+  so the coverage includes functions no test calls; compare it with `konan.properties` when updating Kotlin
 - `kof-glfw-wrapper` exports its `kof-glfw-interop` and `kof-geometry` dependencies,
   as its public API exposes their types; `kof-glfw-vulkan-wrapper` exports its dependencies for the same reason
 - Publishing version: `settings.publishing.version` in the module template; CI sets it from the latest `vX.Y.Z` git tag via `.github/scripts/set-version-from-git.sh`
@@ -123,6 +130,10 @@ Key conventions:
 
 GitHub Actions (`.github/workflows/build.yaml`)
 - One job per host platform (Windows, Linux x64, macOS), each building and testing it
+- `code-quality` job: runs detekt and uploads its findings to GitHub code scanning
+- The Linux x64 job measures the line coverage with kcov (Kover only supports the JVM)
+  and fails below `minimum_coverage` of `.github/scripts/measure-coverage.sh`;
+  GitHub shows the coverage in pull requests if Code Quality is enabled in the repository settings
 - Linux arm64: Kotlin/Native has no Linux arm64 host compiler, so GLFW is built on `ubuntu-24.04-arm` (`kotlin task :kof-glfw-interop:provideGlfw@glfw-natives`), the test binaries are linked on x64 and run on `ubuntu-24.04-arm`
 - On Windows, `kotlin.bat` must first run from PowerShell/cmd with `System32` first on `PATH`: Git Bash's GNU tar can't extract the toolchain
 - `publish` job (macOS, not for pull requests) embeds the Linux static libraries from the Linux jobs and publishes: pushes to `main` a `-SNAPSHOT`, GitHub releases the version of their `vX.Y.Z` tag;

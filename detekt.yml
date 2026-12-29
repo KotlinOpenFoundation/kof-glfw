@@ -1,0 +1,50 @@
+# Deviations from the default configuration of detekt, which applies to everything not listed here.
+# https://detekt.dev/docs/introduction/configurations
+#
+# The default excludes do not match the platform-specific test directories of Kotlin Toolchain (test@linux, ...).
+
+comments:
+  # the KDoc of the public API is part of the product
+  UndocumentedPublicClass:
+    active: true
+    excludes: [ '**/test/**', '**/test@*/**', '**/plugins/**' ]
+    ignoreDefaultCompanionObject: true
+  UndocumentedPublicFunction:
+    active: true
+    excludes: [ '**/test/**', '**/test@*/**', '**/plugins/**' ]
+  UndocumentedPublicProperty:
+    active: true
+    excludes: [ '**/test/**', '**/test@*/**', '**/plugins/**' ]
+    ignoreEnumEntries: true
+
+complexity:
+  CyclomaticComplexMethod:
+    # mapping an enum to one value per entry is long, but not complex
+    ignoreSimpleWhenEntries: true
+  TooManyFunctions:
+    # a file contains all functions of a GLFW reference group
+    active: false
+
+exceptions:
+  SwallowedException:
+    # reported by GLFW for queries that have a regular "not available" result in Kotlin
+    ignoredExceptionTypes: [ 'ApiUnavailableGlfwException', 'FormatUnavailableGlfwException' ]
+  TooGenericExceptionCaught:
+    # without Throwable: a failure of any type must be kept while C frames are on the stack, and rethrown after them
+    exceptionNames: [ 'Error', 'Exception', 'NullPointerException', 'RuntimeException' ]
+
+naming:
+  InvalidPackageDeclaration:
+    # the sources of the plugins are not in package directories
+    excludes: [ '**/plugins/**' ]
+
+style:
+  MaxLineLength:
+    # only comments are limited to 120 columns, as the fully qualified names of the C functions are long
+    maxLineLength: 160
+  StringShouldBeRawString:
+    # escaped quotes and line breaks are readable in short strings
+    active: false
+  WildcardImport:
+    # the C interop and wrapper packages are imported as a whole
+    active: false

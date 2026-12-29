@@ -15,6 +15,10 @@ RUN apt update
 RUN apt install -y build-essential cmake git wget unzip tar
 RUN apt install -y libwayland-dev libxkbcommon-dev xorg-dev libgl-dev xvfb mesa-utils libvulkan1 mesa-vulkan-drivers
 
+# measures the test coverage
+COPY .github/scripts/install-kcov.sh /tmp/
+RUN sh /tmp/install-kcov.sh
+
 VOLUME /root/.cache/
 VOLUME /root/.konan/
 

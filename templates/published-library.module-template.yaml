@@ -11,6 +11,18 @@ settings:
     version: 0.1.0-SNAPSHOT
     publishSources: true
 
+plugins:
+  detekt: enabled
+
+# The coverage is measured on Linux x64 (.github/scripts/measure-coverage.sh) from the debug information of the tests.
+# This is linkerKonanFlags.linux_x64 of konan.properties in the Kotlin/Native distribution without --gc-sections:
+# the linker would remove functions no test calls, so they would be missing in the report instead of being uncovered.
+# Compare it with the original when updating Kotlin.
+test-settings@linuxX64:
+  kotlin:
+    freeCompilerArgs:
+      - "-Xoverride-konan-properties=linkerKonanFlags.linux_x64=-Bstatic -lstdc++ -Bdynamic -ldl -lm -lpthread --defsym __cxa_demangle=Konan_cxa_demangle"
+
 repositories:
   - url: mavenLocal
     publish: true
