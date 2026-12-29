@@ -241,8 +241,9 @@ kotlin.bat build -p mingwX64
 kotlin.bat test
 ```
 
-The tests creating a surface with a real Vulkan driver are skipped on macOS and on machines without a driver.
+The tests creating a surface with a real Vulkan driver are skipped on machines without a driver.
 Set the environment variable `KOF_REQUIRE_VULKAN` to let them fail instead if no driver is found, as CI does.
+On macOS install the driver with `brew install vulkan-loader molten-vk`.
 
 Publishing to GitHub Packages uses the same credentials, whose token then also needs the `write:packages` scope:
 

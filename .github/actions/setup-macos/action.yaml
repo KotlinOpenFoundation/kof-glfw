@@ -1,5 +1,5 @@
 name: 'Setup macOS'
-description: 'Build and set up custom GLFW for macOS'
+description: 'Build and set up custom GLFW and install a Vulkan driver for macOS'
 inputs:
   glfw-version:
     description: 'GLFW version'
@@ -7,6 +7,10 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Install Vulkan loader and MoltenVK
+      shell: bash
+      run: brew install vulkan-loader molten-vk
+
     - name: Build GLFW from source
       shell: bash
       run: |
