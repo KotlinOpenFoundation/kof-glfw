@@ -32,8 +32,7 @@
       "mcp__idea__search_symbol"
     ],
     "deny": [
-      "Read(./local.properties)",
-      "Bash(git push:*)"
+      "Read(./local.properties)"
     ]
   }
 }

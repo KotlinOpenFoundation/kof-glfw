@@ -256,6 +256,7 @@ The version of all modules is set in `templates/published-library.module-templat
 CI derives it from the latest `vX.Y.Z` git tag with `.github/scripts/set-version-from-git.sh`:
 pushes to `main` publish `X.Y.(Z+1)-SNAPSHOT` (`0.1.0-SNAPSHOT` while there is no tag).
 To release `X.Y.Z`, publish a GitHub release with the tag `vX.Y.Z`.
+CI refuses a release while `libs.versions.toml` contains a `-SNAPSHOT` version; snapshots may depend on snapshots.
 
 ## Troubleshooting
 

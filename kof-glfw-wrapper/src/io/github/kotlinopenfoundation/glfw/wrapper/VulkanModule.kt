@@ -20,6 +20,7 @@ import kotlinx.cinterop.*
  *
  * @return `true` if Vulkan is minimally available, `false` otherwise.
  * @throws NotInitializedGlfwException If GLFW has not been initialized.
+ * @throws ApiUnavailableGlfwException If a Vulkan loader was found but is broken, e.g. lacks a required function.
  * @since GLFW 3.2
  */
 @OptIn(ExperimentalForeignApi::class)
