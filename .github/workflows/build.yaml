@@ -12,6 +12,7 @@ env:
   GLFW_VERSION: "3.4"
   MESA_VERSION: 24.0.1
   MESA_OPENGL_DIR: ${{ github.workspace }}\mesa
+  VULKAN_LOADER_VERSION: 1.4.370.0
   KOTLIN_CLI_NO_WELCOME_BANNER: "true"
   # software OpenGL rendering for the headless tests
   DISPLAY: :99
@@ -19,6 +20,8 @@ env:
   LIBGL_ALWAYS_SOFTWARE: 1
   MESA_GL_VERSION_OVERRIDE: "4.5"
   MESA_GLSL_VERSION_OVERRIDE: "450"
+  # the tests with a Vulkan driver fail instead of being skipped without one (on macOS they are always skipped)
+  KOF_REQUIRE_VULKAN: "true"
 
 jobs:
 
@@ -65,6 +68,7 @@ jobs:
         with:
           mesa-version: ${{ env.MESA_VERSION }}
           mesa-opengl-dir: ${{ env.MESA_OPENGL_DIR }}
+          vulkan-loader-version: ${{ env.VULKAN_LOADER_VERSION }}
 
       - name: Start virtual framebuffer (Linux)
         if: runner.os == 'Linux'

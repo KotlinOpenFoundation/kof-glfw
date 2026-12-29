@@ -1,6 +1,5 @@
 package io.github.kotlinopenfoundation.glfw.vulkan.wrapper
 
-import io.github.kotlinopenfoundation.geometry.IntVector2
 import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanQueueFamilyIndex
 import io.github.kotlinopenfoundation.glfw.wrapper.*
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwClientApi
@@ -10,8 +9,6 @@ import io.github.kotlinopenfoundation.glfw.wrapper.exception.InvalidValueGlfwExc
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.NotInitializedGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.PlatformErrorGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.hints.GlfwInitHint
-import io.github.kotlinopenfoundation.glfw.wrapper.hints.GlfwWindowHint
-import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwWindowHandle
 import io.github.kotlinopenfoundation.vulkan.cinterop.PFN_vkGetInstanceProcAddr
 import io.github.kotlinopenfoundation.vulkan.cinterop.VkAllocationCallbacks
 import kotlinx.cinterop.COpaque
@@ -196,11 +193,4 @@ class GlfwVulkanTest {
 
   private fun presentationSupportOf(queueFamilyIndex: VulkanQueueFamilyIndex): Boolean =
     glfwGetPhysicalDevicePresentationSupport(FakeVulkan.instance, FakeVulkan.physicalDevice, queueFamilyIndex)
-
-  /** The window is destroyed when GLFW is terminated after the test. */
-  private fun createHiddenWindow(clientApi: GlfwClientApi = GlfwClientApi.NoApi): GlfwWindowHandle {
-    glfwWindowHint(GlfwWindowHint.Visible, false)
-    glfwWindowHint(GlfwWindowHint.ClientApi, clientApi)
-    return glfwCreateWindow(IntVector2(320, 240), "kof-glfw-vulkan-wrapper test")
-  }
 }

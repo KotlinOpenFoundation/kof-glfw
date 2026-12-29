@@ -1,5 +1,5 @@
 name: 'Setup Windows'
-description: 'Install and set up Mesa for Windows'
+description: 'Install and set up Mesa and the Vulkan loader for Windows'
 inputs:
   mesa-version:
     description: 'Mesa version'
@@ -7,18 +7,46 @@ inputs:
   mesa-opengl-dir:
     description: 'Directory to install Mesa'
     required: true
+  vulkan-loader-version:
+    description: 'Version of the Vulkan runtime with the loader'
+    required: true
 runs:
   using: "composite"
   steps:
-    - name: Create Mesa directory
-      shell: bash
-      run: mkdir -p "${{ inputs.mesa-opengl-dir }}"
-
     - name: Install Mesa
-      uses: f3d-app/install-mesa-windows-action@v1
-      with:
-        path: ${{ inputs.mesa-opengl-dir }}
-        version: ${{ inputs.mesa-version }}
+      shell: pwsh
+      env:
+        MESA_ARCHIVE: mesa3d-${{ inputs.mesa-version }}-release-msvc.7z
+        MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/${{ inputs.mesa-version }}
+        MESA_DIR: ${{ inputs.mesa-opengl-dir }}
+      run: |
+        $archive = Join-Path $env:RUNNER_TEMP $env:MESA_ARCHIVE
+        Invoke-WebRequest "$env:MESA_URL/$env:MESA_ARCHIVE" -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 5
+
+        # the Vulkan driver is not copied to the test executables like the OpenGL DLLs, but registered
+        $vulkanDriverDir = Join-Path $env:MESA_DIR "vulkan"
+        7z e $archive "-o$env:MESA_DIR" x64/opengl32.dll x64/libglapi.dll x64/libgallium_wgl.dll
+        if ($LASTEXITCODE -ne 0) { throw "Extracting the OpenGL DLLs from $archive failed" }
+        7z e $archive "-o$vulkanDriverDir" x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json
+        if ($LASTEXITCODE -ne 0) { throw "Extracting the Vulkan driver from $archive failed" }
+
+        # the loader ignores VK_DRIVER_FILES in elevated processes, which all processes of the runner are
+        $driversKey = "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers"
+        $driverManifest = Join-Path $vulkanDriverDir "lvp_icd.x86_64.json" -Resolve
+        if (-not (Test-Path $driversKey)) { New-Item $driversKey -Force | Out-Null }
+        New-ItemProperty $driversKey -Name $driverManifest -Value 0 -PropertyType DWord -Force | Out-Null
+
+    - name: Install Vulkan loader
+      shell: pwsh
+      env:
+        RUNTIME: VulkanRT-X64-${{ inputs.vulkan-loader-version }}-Components
+        RUNTIME_URL: https://sdk.lunarg.com/sdk/download/${{ inputs.vulkan-loader-version }}/windows
+        MESA_DIR: ${{ inputs.mesa-opengl-dir }}
+      run: |
+        $archive = Join-Path $env:RUNNER_TEMP "$env:RUNTIME.zip"
+        Invoke-WebRequest "$env:RUNTIME_URL/$env:RUNTIME.zip" -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 5
+        7z e $archive "-o$env:MESA_DIR" "$env:RUNTIME/x64/vulkan-1.dll"
+        if ($LASTEXITCODE -ne 0) { throw "Extracting the Vulkan loader from $archive failed" }
 
     - name: Compile test binary
       shell: pwsh
@@ -27,7 +55,7 @@ runs:
         $env:PATH = "$env:SystemRoot\System32;$env:PATH"
         ./kotlin.bat build -p mingwX64
 
-    - name: Copy Mesa DLLs to test binary dirs
+    - name: Copy Mesa DLLs and Vulkan loader to test binary dirs
       shell: pwsh
       run: |
         # Mesa opengl32.dll must be in the same directory as each test executable
@@ -35,6 +63,6 @@ runs:
         foreach ($module in "kof-glfw-interop", "kof-glfw-wrapper", "kof-glfw-vulkan-wrapper") {
           $testBinDir = "${{ github.workspace }}/build/tasks/_${module}_linkMingwX64TestDebug"
           Copy-Item -Path (Join-Path "${{ inputs.mesa-opengl-dir }}" "*.dll") -Destination "$testBinDir" -Force
-          Write-Host "Copied Mesa DLLs to '$testBinDir'"
+          Write-Host "Copied Mesa DLLs and Vulkan loader to '$testBinDir'"
           Get-ChildItem "$testBinDir" -Filter "*.dll" | ForEach-Object { Write-Host "  $_" }
         }
