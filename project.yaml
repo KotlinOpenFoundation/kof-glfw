@@ -4,7 +4,9 @@ modules:
   - kof-glfw-vulkan-wrapper
   - kof-glfw-wrapper
 #  - kof-glfw
+  - plugins/detekt
   - plugins/glfw-natives
 
 plugins:
-  - ./plugins/glfw-natives
+  - //plugins/detekt
+  - //plugins/glfw-natives

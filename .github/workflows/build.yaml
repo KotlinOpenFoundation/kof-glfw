@@ -25,6 +25,39 @@ env:
 
 jobs:
 
+  code-quality:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      security-events: write # upload to code scanning
+
+    steps:
+
+      - name: Checkout sources
+        uses: actions/checkout@v6
+
+      - name: Setup GitHub Packages
+        uses: ./.github/actions/setup-github-packages
+
+      - name: Run detekt
+        run: ./kotlin check detekt
+
+      # code scanning accepts only one report per tool, but detekt writes one per module
+      - name: Merge detekt reports
+        if: ${{ !cancelled() }}
+        run: |
+          jq --slurp '.[0] * { runs: [ .[0].runs[0] + { results: [ .[].runs[].results[] ] } ] }' \
+            build/tasks/*_detekt@detekt/detekt.sarif > build/detekt.sarif
+
+      # shows the findings in the changed lines of a pull request; the token of a fork must not upload
+      - name: Upload detekt report to code scanning
+        if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: build/detekt.sarif
+          category: detekt
+
   build:
     strategy:
       fail-fast: false
@@ -43,6 +76,8 @@ jobs:
     permissions:
       contents: read
       packages: read
+      code-quality: write # upload of the test coverage
+      pull-requests: read # lets the upload find the pull request of a push
 
     steps:
 
@@ -82,6 +117,34 @@ jobs:
       - name: Test
         shell: bash
         run: ${{ matrix.kotlin }} test ${{ matrix.platforms }}
+
+      - name: Install kcov (Linux)
+        if: runner.os == 'Linux'
+        run: sudo sh .github/scripts/install-kcov.sh
+
+      - name: Measure test coverage (Linux)
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/measure-coverage.sh
+
+      # shows the coverage in pull requests, compared to main; the minimum is already checked by the previous step,
+      # so a failed upload does not fail the build; the token of a fork must not upload
+      - name: Upload test coverage to GitHub (Linux)
+        if: ${{ !cancelled() && runner.os == 'Linux' && !github.event.pull_request.head.repo.fork && hashFiles('build/coverage/cobertura.xml') != '' }}
+        uses: actions/upload-code-coverage@v1
+        with:
+          file: build/coverage/cobertura.xml
+          language: Kotlin
+          label: code-coverage/kcov
+          fail-on-error: false
+
+      - name: Upload test coverage report (Linux)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-coverage
+          if-no-files-found: ignore
+          retention-days: 7
+          path: build/coverage/merged/**
 
       # GLFW static libraries can only be built on Linux; the publish job embeds them into the Linux klibs
       - name: Upload GLFW static library (Linux)
@@ -230,7 +293,7 @@ jobs:
   # pushes to main publish a snapshot, releases the version of their tag
   publish:
     if: github.event_name != 'pull_request'
-    needs: [ build, test-linux-arm64 ]
+    needs: [ code-quality, build, test-linux-arm64 ]
     runs-on: macos-latest
     permissions:
       contents: read

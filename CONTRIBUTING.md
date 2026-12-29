@@ -13,6 +13,7 @@ Whether you're fixing a bug, adding a feature, or improving documentation, we ap
    ```bash
    ./kotlin build -p <platform>
    ./kotlin test
+   ./kotlin check detekt
    ```
 5. Open a pull request against `main`.
 
@@ -21,7 +22,9 @@ Whether you're fixing a bug, adding a feature, or improving documentation, we ap
 - Follow existing Kotlin and GLFW coding conventions used in the project.
 - Keep changes focused — one PR per concern.
 - Write meaningful commit messages that explain *why*, not just *what*.
-- Add or update tests for any new or changed functionality.
+- Add or update tests for any new or changed functionality; CI fails if the test coverage falls below the minimum.
+- Fix detekt findings instead of suppressing them.
+  If a rule does not fit the project, change `detekt.yml` with a comment that says why.
 - Do not introduce unnecessary dependencies.
 
 ## Code Review

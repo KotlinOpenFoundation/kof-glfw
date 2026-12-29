@@ -265,7 +265,7 @@ fun compileShader(type: UInt, src: String): UInt {
   GL.shaderSource(sharedHandle, src)
   GL.compileShader(sharedHandle)
   if (GL_TRUE.toInt() != GL.getShaderiv(sharedHandle, GL_COMPILE_STATUS)) {
-    throw Error("Shader compile error: ${GL.getShaderInfoLog(sharedHandle)}")
+    error("Shader compile error: ${GL.getShaderInfoLog(sharedHandle)}")
   }
   return sharedHandle
 }
@@ -283,7 +283,7 @@ fun linkProgram(vertSrc: String, fragSrc: String): UInt {
   GL.deleteShader(frag)
 
   if (GL_TRUE.toInt() != GL.getProgramiv(prog, GL_LINK_STATUS)) {
-    throw Error("Program link error: ${GL.getProgramInfoLog(prog)}")
+    error("Program link error: ${GL.getProgramInfoLog(prog)}")
   }
   return prog
 }

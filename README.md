@@ -1,8 +1,10 @@
 # Kotlin GLFW
 
-![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/KotlinOpenFoundation/kotlin-glfw/build.yaml)
-![GitHub License](https://img.shields.io/github/license/KotlinOpenFoundation/kotlin-glfw)
-
+[![Build](https://github.com/KotlinOpenFoundation/kof-glfw/actions/workflows/build.yaml/badge.svg?branch=main)](https://github.com/KotlinOpenFoundation/kof-glfw/actions/workflows/build.yaml?query=branch%3Amain)
+[![Minimum test coverage](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FKotlinOpenFoundation%2Fkof-glfw%2Fmain%2F.github%2Fscripts%2Fmeasure-coverage.sh&search=minimum_coverage%3D%28%5B0-9%5D%2B%29&replace=%E2%89%A5%20%241%20%25&label=coverage&color=brightgreen)](.github/scripts/measure-coverage.sh)
+[![Kotlin version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FKotlinOpenFoundation%2Fkof-glfw%2Fmain%2Ftemplates%2Fpublished-library.module-template.yaml&query=%24.settings.kotlin.version&label=Kotlin&logo=kotlin&color=7F52FF)](https://kotlinlang.org)
+[![GLFW version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FKotlinOpenFoundation%2Fkof-glfw%2Fmain%2Fkof-glfw-interop%2Fmodule.yaml&query=%24.plugins.glfw-natives.version&label=GLFW&color=orange)](https://www.glfw.org)
+[![License](https://img.shields.io/github/license/KotlinOpenFoundation/kof-glfw)](LICENSE)
 
 Kotlin Native bindings for [GLFW](https://www.glfw.org) - an open‑source, 
 multi‑platform library for creating windows, contexts,
@@ -239,6 +241,22 @@ Build and test the platforms of your host (test binaries of other platforms cann
 # Windows
 kotlin.bat build -p mingwX64
 kotlin.bat test
+```
+
+Check the code quality with [detekt](https://detekt.dev) (configured in `detekt.yml`), as CI does:
+
+```bash
+./kotlin check detekt
+```
+
+CI also measures the test coverage with [kcov](https://github.com/SimonKagstrom/kcov) on Linux x64,
+and fails below the minimum set in `.github/scripts/measure-coverage.sh`.
+The container of `compose.yaml` runs the same measurement on every OS
+and writes the report to `build/coverage/merged/index.html`:
+
+```bash
+docker compose run --build --rm linux-kotlin \
+  bash -c "./kotlin build -p linuxX64 && bash .github/scripts/measure-coverage.sh"
 ```
 
 The tests creating a surface with a real Vulkan driver are skipped on machines without a driver.

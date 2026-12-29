@@ -1,0 +1,13 @@
+tasks:
+  # Analyzes the main and test sources of the module, configured by detekt.yml in the project root.
+  detekt:
+    action: !io.github.kotlinopenfoundation.detekt.runDetekt
+      # 2.x, as detekt 1.x cannot parse the syntax of current Kotlin versions
+      detektClasspath: [ "dev.detekt:detekt-cli:2.0.0-alpha.8" ]
+      projectDir: ${project.rootDir}
+      moduleDir: ${module.rootDir}
+      configFile: ${project.rootDir}/detekt.yml
+      sarifReport: ${taskOutputDir}/detekt.sarif
+
+checks:
+  - detekt
