@@ -123,7 +123,8 @@ GitHub Actions (`.github/workflows/build.yaml`)
 - One job per host platform (Windows, Linux x64, macOS), each building and testing it
 - Linux arm64: Kotlin/Native has no Linux arm64 host compiler, so GLFW is built on `ubuntu-24.04-arm` (`kotlin task :kof-glfw-interop:provideGlfw@glfw-natives`), the test binaries are linked on x64 and run on `ubuntu-24.04-arm`
 - On Windows, `kotlin.bat` must first run from PowerShell/cmd with `System32` first on `PATH`: Git Bash's GNU tar can't extract the toolchain
-- `publish` job (macOS, not for pull requests) embeds the Linux static libraries from the Linux jobs and publishes: pushes to `main` a `-SNAPSHOT`, GitHub releases the version of their `vX.Y.Z` tag
+- `publish` job (macOS, not for pull requests) embeds the Linux static libraries from the Linux jobs and publishes: pushes to `main` a `-SNAPSHOT`, GitHub releases the version of their `vX.Y.Z` tag;
+  it refuses a release (not a snapshot) while `libs.versions.toml` contains a `-SNAPSHOT` version
 - Windows and Linux tests use Mesa for software OpenGL rendering in headless mode
 
 ## For AI Assistants

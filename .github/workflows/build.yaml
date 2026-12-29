@@ -253,6 +253,17 @@ jobs:
           echo "Version $version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # a snapshot may change after the release, which would change or break the released version
+      - name: Refuse a release depending on snapshots
+        if: github.event_name == 'release' && !endsWith(steps.version.outputs.version, '-SNAPSHOT')
+        run: |
+          if grep -n '^[^#]*-SNAPSHOT' libs.versions.toml; then
+            echo "::error file=libs.versions.toml::Release $VERSION must not depend on snapshot versions"
+            exit 1
+          fi
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+
       # a commit tagged while its push to main is still building is published by the release event only,
       # as a released version cannot be published twice
       - name: Publish to GitHub Packages

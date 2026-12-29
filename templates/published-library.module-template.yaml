@@ -9,6 +9,7 @@ settings:
     enabled: true
     group: io.github.kotlinopenfoundation
     version: 0.1.0-SNAPSHOT
+    publishSources: true
 
 repositories:
   - url: mavenLocal

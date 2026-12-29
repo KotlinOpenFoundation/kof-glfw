@@ -53,6 +53,13 @@ class GlfwVulkanTest {
   }
 
   @Test
+  fun `querying Vulkan support with a broken Vulkan loader throws ApiUnavailableGlfwException`() {
+    initGlfwWith(FakeVulkan.emptyLoader)
+
+    assertFailsWith<ApiUnavailableGlfwException> { glfwVulkanSupported() }
+  }
+
+  @Test
   fun `querying a function address without Vulkan throws ApiUnavailableGlfwException`() {
     initGlfwWith(FakeVulkan.emptyLoader)
 
