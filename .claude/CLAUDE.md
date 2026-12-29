@@ -136,6 +136,9 @@ GitHub Actions (`.github/workflows/build.yaml`)
   GitHub shows the coverage in pull requests if Code Quality is enabled in the repository settings
 - Linux arm64: Kotlin/Native has no Linux arm64 host compiler, so GLFW is built on `ubuntu-24.04-arm` (`kotlin task :kof-glfw-interop:provideGlfw@glfw-natives`), the test binaries are linked on x64 and run on `ubuntu-24.04-arm`
 - On Windows, `kotlin.bat` must first run from PowerShell/cmd with `System32` first on `PATH`: Git Bash's GNU tar can't extract the toolchain
+- `dependency-submission` job: submits the runtime dependencies of the library modules and GLFW to GitHub on pushes to `main`,
+  as GitHub cannot read the module files of Kotlin Toolchain (`.github/scripts/create-dependency-snapshot.py`);
+  GitHub has no advisories for C libraries, so Dependabot does not raise alerts for GLFW
 - `publish` job (macOS, not for pull requests) embeds the Linux static libraries from the Linux jobs and publishes: pushes to `main` a `-SNAPSHOT`, GitHub releases the version of their `vX.Y.Z` tag;
   it refuses a release (not a snapshot) while `libs.versions.toml` contains a `-SNAPSHOT` version
 - Windows and Linux tests use Mesa for software OpenGL rendering in headless mode, and its software Vulkan driver;
