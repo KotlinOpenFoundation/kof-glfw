@@ -92,7 +92,7 @@ Key conventions:
   as `glfwCall` and `glfwCreationCall` are internal
 - `GlfwVulkanTest` of `kof-glfw-vulkan-wrapper` replaces the Vulkan loader with `FakeVulkan`, so it needs no driver.
   `GlfwVulkanDriverTest` uses the driver of the test machine: without one it is skipped,
-  or fails if `KOF_REQUIRE_VULKAN` is set, as in CI; on macOS it is always skipped
+  or fails if `KOF_REQUIRE_VULKAN` is set, as in CI
 - Calls creating something GLFW keeps (`glfwInit`, windows, cursors) go through `glfwCreationCall(release) { }` instead: errors GLFW reports although the creation succeeded are only logged, and the created object is released before a callback failure is rethrown
 - Callback bodies passed to `staticCFunction` run in `captureCallbackFailure { }`: Kotlin exceptions must not propagate through C frames, so a failure is rethrown by the outermost `glfwCall` after the dispatching GLFW call returns; calls nested in callbacks throw only their own GLFW error
 - Input, monitor, joystick, window close and window content scale callback bodies live in internal `dispatch*Event` functions that the `staticCFunction`s forward to; tests call them directly, as GLFW cannot inject these events. Other window callbacks are tested on the GLFW Null platform (`withNullPlatform` test fixture), which delivers window events synchronously on every OS
@@ -127,7 +127,9 @@ GitHub Actions (`.github/workflows/build.yaml`)
 - On Windows, `kotlin.bat` must first run from PowerShell/cmd with `System32` first on `PATH`: Git Bash's GNU tar can't extract the toolchain
 - `publish` job (macOS, not for pull requests) embeds the Linux static libraries from the Linux jobs and publishes: pushes to `main` a `-SNAPSHOT`, GitHub releases the version of their `vX.Y.Z` tag;
   it refuses a release (not a snapshot) while `libs.versions.toml` contains a `-SNAPSHOT` version
-- Windows and Linux tests use Mesa for software OpenGL rendering in headless mode, and its software Vulkan driver
+- Windows and Linux tests use Mesa for software OpenGL rendering in headless mode, and its software Vulkan driver;
+  macOS tests use MoltenVK from Homebrew and pass its loader to `glfwInitVulkanLoader`,
+  as macOS does not search the Homebrew directory for libraries
 
 ## For AI Assistants
 

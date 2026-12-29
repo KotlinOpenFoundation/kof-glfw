@@ -99,17 +99,15 @@ internal class VulkanDriver private constructor(val instance: VulkanInstanceHand
      * Runs [test] with GLFW initialized and the Vulkan driver of the test machine.
      *
      * Without a driver the test is skipped, or fails if the environment variable `KOF_REQUIRE_VULKAN` is set.
-     * On macOS it is always skipped, as Vulkan needs MoltenVK there, which the CI runners do not have.
      */
-    @OptIn(ExperimentalNativeApi::class)
     fun use(test: (VulkanDriver) -> Unit) {
-      if (Platform.osFamily == OsFamily.MACOSX) return
-
-      glfwInit()
+      glfwInitVulkanLoader(homebrewVulkanLoader())
       try {
+        glfwInit()
         if (isAvailable()) useAvailable(test)
       } finally {
         glfwTerminate()
+        glfwInitVulkanLoader(null)
       }
     }
 
@@ -134,11 +132,17 @@ internal class VulkanDriver private constructor(val instance: VulkanInstanceHand
       }
     }
 
+    @OptIn(ExperimentalNativeApi::class)
     private fun createInstance(): VulkanInstanceHandle = memScoped {
       val createInstance: PFN_vkCreateInstance = functionOf(instance = null, "vkCreateInstance").reinterpret()
-      val extensions = glfwGetRequiredInstanceExtensions()
+      // the loader hides drivers that do not fully conform to Vulkan, like MoltenVK on macOS, unless asked for them
+      val needsPortabilityDrivers = Platform.osFamily == OsFamily.MACOSX
+      val portabilityExtensions =
+        if (needsPortabilityDrivers) listOf(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) else emptyList()
+      val extensions = glfwGetRequiredInstanceExtensions() + portabilityExtensions
       val createInfo = cValue<VkInstanceCreateInfo> {
         sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO
+        flags = if (needsPortabilityDrivers) VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR else 0u
         enabledExtensionCount = extensions.size.toUInt()
         ppEnabledExtensionNames = extensions.toCStringArray(memScope)
       }
