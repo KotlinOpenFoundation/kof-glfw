@@ -19,6 +19,7 @@ Built with [Kotlin Toolchain](https://kotlin-toolchain.org/) (Alpha, version pin
 ./kotlin build -p <platform> # Build for the host platform (mingwX64, linuxX64, linuxArm64, macosArm64); test binaries of other platforms cannot be linked
 ./kotlin test                # Run tests for the current platform
 ./kotlin check detekt        # Static analysis of all modules (configuration: detekt.yml)
+bash .github/scripts/check-abi.sh --update # Update the public ABI files (api/*.klib.api) after changing the public API
 ```
 
 On Windows use `kotlin.bat`.
@@ -134,6 +135,9 @@ GitHub Actions (`.github/workflows/build.yaml`)
 - The Linux x64 job measures the line coverage with kcov (Kover only supports the JVM)
   and fails below `minimum_coverage` of `.github/scripts/measure-coverage.sh`;
   GitHub shows the coverage in pull requests if Code Quality is enabled in the repository settings
+- The Linux x64 job also compares the public ABI of the library modules with their `api/*.klib.api` files,
+  except of the generated `kof-glfw-interop`; Kotlin Toolchain has no ABI check for klibs,
+  so `.github/scripts/check-abi.sh` uses its klib tool
 - Linux arm64: Kotlin/Native has no Linux arm64 host compiler, so GLFW is built on `ubuntu-24.04-arm` (`kotlin task :kof-glfw-interop:provideGlfw@glfw-natives`), the test binaries are linked on x64 and run on `ubuntu-24.04-arm`
 - On Windows, `kotlin.bat` must first run from PowerShell/cmd with `System32` first on `PATH`: Git Bash's GNU tar can't extract the toolchain
 - `dependency-submission` job: submits the runtime dependencies of the library modules and GLFW to GitHub on pushes to `main`,

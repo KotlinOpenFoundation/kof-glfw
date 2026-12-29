@@ -4,3 +4,6 @@
 
 # shell scripts run inside Linux containers
 *.sh text eol=lf
+
+# compared with generated files by .github/scripts/check-abi.sh
+*.klib.api text eol=lf
