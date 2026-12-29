@@ -249,6 +249,14 @@ Check the code quality with [detekt](https://detekt.dev) (configured in `detekt.
 ./kotlin check detekt
 ```
 
+The files `api/<module>.klib.api` list the public ABI of the library modules, and CI fails if it differs from them.
+After an intended change of the API, update and commit them
+(on Windows in Git Bash, not with the `bash` command of WSL):
+
+```bash
+bash .github/scripts/check-abi.sh --update
+```
+
 CI also measures the test coverage with [kcov](https://github.com/SimonKagstrom/kcov) on Linux x64,
 and fails below the minimum set in `.github/scripts/measure-coverage.sh`.
 The container of `compose.yaml` runs the same measurement on every OS

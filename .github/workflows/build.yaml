@@ -146,6 +146,11 @@ jobs:
           retention-days: 7
           path: build/coverage/merged/**
 
+      # a single platform is enough, as the library modules have only common code
+      - name: Check public ABI (Linux)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: bash .github/scripts/check-abi.sh
+
       # GLFW static libraries can only be built on Linux; the publish job embeds them into the Linux klibs
       - name: Upload GLFW static library (Linux)
         if: runner.os == 'Linux'

@@ -23,6 +23,8 @@ Whether you're fixing a bug, adding a feature, or improving documentation, we ap
 - Keep changes focused — one PR per concern.
 - Write meaningful commit messages that explain *why*, not just *what*.
 - Add or update tests for any new or changed functionality; CI fails if the test coverage falls below the minimum.
+- After changing the public API, run `bash .github/scripts/check-abi.sh --update` and commit the changed `api` files,
+  so reviewers see how the API changes.
 - Fix detekt findings instead of suppressing them.
   If a rule does not fit the project, change `detekt.yml` with a comment that says why.
 - Do not introduce unnecessary dependencies.
