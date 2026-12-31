@@ -10,7 +10,7 @@
 # kof-glfw-interop is not checked, as its API is generated from the GLFW header.
 set -euo pipefail
 
-modules=(kof-geometry kof-glfw-wrapper kof-glfw-vulkan-wrapper)
+modules=(kof-geometry kof-glfw-wrapper kof-glfw-vulkan-wrapper kof-glfw)
 
 mode=${1:---check}
 case $mode in

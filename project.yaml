@@ -1,9 +1,9 @@
 modules:
   - kof-geometry
+  - kof-glfw
   - kof-glfw-interop
   - kof-glfw-vulkan-wrapper
   - kof-glfw-wrapper
-#  - kof-glfw
   - plugins/detekt
   - plugins/glfw-natives
 

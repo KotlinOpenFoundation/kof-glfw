@@ -33,7 +33,7 @@ so you can write Kotlin-first native applications for Windows, macOS, and Linux 
 - `kof-glfw-vulkan-wrapper` - wrapper of the GLFW functions using Vulkan types,
   which come from [kof-vulkan](https://github.com/KotlinOpenFoundation/kof-vulkan),
   e.g. for creating a Vulkan surface of a window
-- `kof-glfw` (planned, see the [design](docs/kotlin-api-design.md)) - Kotlin-first API on top of the wrapper
+- `kof-glfw` (in development, see the [design](docs/kotlin-api-design.md)) - Kotlin-first API on top of the wrapper
 
 ## Getting started
 

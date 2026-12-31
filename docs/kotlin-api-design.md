@@ -1,6 +1,6 @@
 # Design of the Kotlin API (`kof-glfw`)
 
-Status: draft for review, nothing is implemented yet.
+Status: implemented up to step 1 of the [order of implementation](#order-of-implementation).
 
 `kof-glfw` is the third tier of the project: a Kotlin-first API on top of `kof-glfw-wrapper`.
 The wrapper keeps the functions and rules of GLFW, and leaves it to the application to follow the rules.
@@ -180,11 +180,13 @@ So the rule cannot depend on `pollEvents` alone:
 
 - Outside of listeners, `close()` destroys the window immediately.
 - In a listener, the window counts as closed immediately and gets no more events.
-  It is destroyed by the next event processing call, before it waits for events or after it has dispatched them,
-  or by `Glfw.close()`.
-  This also happens if a listener failed.
-- `Glfw.close()` in a listener throws an `IllegalStateException`.
-  Set `shouldClose` and leave the event loop instead.
+  It is destroyed as soon as the GLFW call that invoked the listener returns, also if a listener failed.
+- `Glfw.close()` and processing events in a listener throw an `IllegalStateException`.
+  Set `shouldClose` and leave the event loop instead of closing the session.
+
+The session recognizes a listener by its own GLFW call being in progress on the main thread.
+So this also covers callbacks set with the wrapper,
+but not a callback invoked while the application calls the wrapper directly.
 
 ## Optional features
 
@@ -231,7 +233,7 @@ val window = glfw.createWindow(
   "Game",
   GlfwContextConfiguration.OpenGLES(
     version = GlfwContextVersion(3, 0),
-    samples = 4,
+    framebuffer = GlfwFramebufferConfiguration(samples = 4),
     sharedWith = loaderWindow.context
   )
 ) {
@@ -242,13 +244,13 @@ val window = glfw.createWindow(
 ```
 
 ```kotlin
-sealed interface GlfwWindow : AutoCloseable // everything that does not need a context
+sealed class GlfwWindow : AutoCloseable // everything that does not need a context
 
-class GlfwContextWindow : GlfwWindow {
+class GlfwContextWindow : GlfwWindow() {
   val context: GlfwContext
 }
 
-class GlfwContextlessWindow : GlfwWindow
+class GlfwContextlessWindow : GlfwWindow()
 ```
 
 - The author of a program knows whether a window has a context, so checking it at runtime would be noise.
@@ -258,7 +260,7 @@ class GlfwContextlessWindow : GlfwWindow
   Both functions therefore reset them to the defaults first, then set the configured ones.
 - `GlfwContextConfiguration` is a sealed type of `OpenGL` and `OpenGLES`.
   A profile or forward compatibility can be set only for OpenGL, where GLFW does not ignore them.
-  It also contains the framebuffer format, such as `samples` and `depthBits`, and the context to share objects with,
+  It also contains the format of the framebuffer and the context to share objects with,
   as they have no meaning without a context.
 - The deprecated hints of the legacy accumulation and auxiliary buffers are available only in the wrapper.
 
@@ -274,7 +276,7 @@ X11 applies changes with a delay, so remembered values could be wrong.
 | position | `val placement: GlfwWindowPlacement?`, see [Optional features](#optional-features) |
 | monitor | `val fullScreenMonitor`, `fun enterFullScreen(monitor, size, refreshRate)`, `fun leaveFullScreen(bounds)` |
 | limits | `setSizeLimits(minimum, maximum)`, `setAspectRatio(numerator, denominator)`, `clearAspectRatio()` |
-| actions | `show()`, `hide()`, `focus()`, `iconify()`, `maximize()`, `restore()`, `requestAttention()` |
+| actions | `show()`, `hide()`, `focus()`, `iconify()`, `maximize()`, `restore()`, `requestAttention()`, `setIcon()` |
 
 ## Events
 
@@ -384,7 +386,7 @@ They are what the Vulkan module and the native access functions use.
 Each step is one pull request with its tests:
 
 1. Module, session, main-thread check, and both window types with deferred closing.
-2. Event sources and input.
+2. Event sources, placement and input.
 3. Context, with the input and OpenGL samples.
 4. Monitors with gamma, full screen, cursors and joysticks.
 5. `glfw.vulkan` and `kof-glfw-vulkan` with the Vulkan sample.
