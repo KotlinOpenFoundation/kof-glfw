@@ -60,7 +60,7 @@ runs:
       run: |
         # Mesa opengl32.dll must be in the same directory as each test executable
         # so it takes precedence over the system opengl32.dll in DLL search order
-        foreach ($module in "kof-glfw-interop", "kof-glfw-wrapper", "kof-glfw-vulkan-wrapper") {
+        foreach ($module in "kof-glfw-interop", "kof-glfw-wrapper", "kof-glfw-vulkan-wrapper", "kof-glfw") {
           $testBinDir = "${{ github.workspace }}/build/tasks/_${module}_linkMingwX64TestDebug"
           Copy-Item -Path (Join-Path "${{ inputs.mesa-opengl-dir }}" "*.dll") -Destination "$testBinDir" -Force
           Write-Host "Copied Mesa DLLs and Vulkan loader to '$testBinDir'"

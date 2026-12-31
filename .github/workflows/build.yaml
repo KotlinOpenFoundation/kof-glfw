@@ -272,6 +272,7 @@ jobs:
             build/tasks/_kof-glfw-interop_linkLinuxArm64TestDebug/*.kexe
             build/tasks/_kof-glfw-wrapper_linkLinuxArm64TestDebug/*.kexe
             build/tasks/_kof-glfw-vulkan-wrapper_linkLinuxArm64TestDebug/*.kexe
+            build/tasks/_kof-glfw_linkLinuxArm64TestDebug/*.kexe
 
       - name: Upload build logs
         if: ${{ !cancelled() }}
@@ -325,6 +326,12 @@ jobs:
         run: |
           chmod +x ../build/test-linux-arm64/_kof-glfw-vulkan-wrapper_linkLinuxArm64TestDebug/kof-glfw-vulkan-wrapper_test.kexe
           ../build/test-linux-arm64/_kof-glfw-vulkan-wrapper_linkLinuxArm64TestDebug/kof-glfw-vulkan-wrapper_test.kexe
+
+      - name: Test Kotlin API
+        working-directory: kof-glfw
+        run: |
+          chmod +x ../build/test-linux-arm64/_kof-glfw_linkLinuxArm64TestDebug/kof-glfw_test.kexe
+          ../build/test-linux-arm64/_kof-glfw_linkLinuxArm64TestDebug/kof-glfw_test.kexe
 
   # only a macOS host can build the klibs of all platforms (Kotlin/Native cannot target macOS elsewhere)
   # pushes to main publish a snapshot, releases the version of their tag

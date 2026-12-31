@@ -9,7 +9,7 @@ set -euo pipefail
 # raise it when the coverage has grown, never lower it to get a change merged
 minimum_coverage=80
 # the modules with tests of the Kotlin sources; kof-glfw-interop only contains generated bindings
-modules=(kof-glfw-wrapper kof-glfw-vulkan-wrapper)
+modules=(kof-glfw-wrapper kof-glfw-vulkan-wrapper kof-glfw)
 
 project_dir=$(cd "$(dirname "$0")/../.." && pwd)
 coverage_dir=$project_dir/build/coverage

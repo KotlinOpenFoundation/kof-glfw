@@ -9,7 +9,7 @@ Kotlin Multiplatform Native bindings for GLFW 3.4. Provides type-safe Kotlin/Nat
 Three-tier API design:
 1. **C interop** — 1:1 bindings to the GLFW C API
 2. **Wrapper** — Thin type-safe wrapper around the C bindings
-3. **Kotlin API** — Kotlin-first idiomatic API (planned)
+3. **Kotlin API** — Kotlin-first idiomatic API (in development)
 
 ## Build Commands
 
@@ -44,9 +44,11 @@ GLFW is linked statically: the local `plugins/glfw-natives` plugin provides `lib
   - Depends on `kof-glfw-wrapper` and on `kof-vulkan-interop` of the separate `kof-vulkan` project,
     which binds the Vulkan types.
 - **`kof-glfw`** — High-level idiomatic Kotlin API, designed in `docs/kotlin-api-design.md`.
-  - Planned (commented out in `project.yaml`).
+  - In development: the design lists the implemented steps.
   - Package: `io.github.kotlinopenfoundation.glfw`.
   - Depends on `kof-glfw-wrapper`.
+  - Calls restricted to the main thread go through `MainThreadCalls`,
+    which checks the thread and defers destroying objects released in a callback until the call returns.
 - **`plugins/detekt`** — Kotlin Toolchain plugin that registers the `detekt` check,
   enabled for the library modules by the module template and for `plugins/glfw-natives` by its `module.yaml`.
 - **`plugins/glfw-natives`** — Kotlin Toolchain plugin (`jvm/amper-plugin`) that provisions GLFW and generates the cinterop definition.
