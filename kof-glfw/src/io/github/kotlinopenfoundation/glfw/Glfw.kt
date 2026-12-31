@@ -3,6 +3,7 @@ package io.github.kotlinopenfoundation.glfw
 import io.github.kotlinopenfoundation.geometry.IntVector2
 import io.github.kotlinopenfoundation.glfw.wrapper.*
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwClientApi
+import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwKey
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwPlatform
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.*
 import io.github.kotlinopenfoundation.glfw.wrapper.hints.GlfwWindowHint
@@ -21,7 +22,9 @@ class Glfw private constructor() : AutoCloseable {
 
   internal val calls = MainThreadCalls()
 
-  private val openWindows = mutableSetOf<GlfwWindow>()
+  internal val openWindows = mutableSetOf<GlfwWindow>()
+
+  private var isKeyboardLayoutKnown = false
 
   /** Whether this session was closed. Can be used on any thread. */
   @Volatile
@@ -34,6 +37,67 @@ class Glfw private constructor() : AutoCloseable {
       checkOpen("Glfw.platform")
       return glfwGetPlatform()
     }
+
+  /** Whether [GlfwWindow.usesRawMouseMotion] can be enabled. */
+  val isRawMouseMotionSupported: Boolean
+    get() = run("Glfw.isRawMouseMotionSupported", ::glfwRawMouseMotionSupported)
+
+  /**
+   * Returns what [key] produces in the current keyboard layout of the user, e.g. for showing a keyboard shortcut.
+   *
+   * The names are not suitable for text input, see [GlfwWindow.textInput], and change with the keyboard layout.
+   * On Wayland, they are available only from the first call while a window has the input focus,
+   * as the layout may be unknown before.
+   *
+   * @return The name, or `null` if the key is unknown, not printable, such as [GlfwKey.Enter],
+   *   or missing on the keyboard.
+   */
+  fun keyName(key: GlfwKey): String? = run("Glfw.keyName") {
+    if (canHaveName(key)) printableName(key)?.takeIf(String::isNotEmpty) else null
+  }
+
+  private fun printableName(key: GlfwKey): String? = try {
+    glfwGetKeyName(key, scancode = 0)
+  } catch (expected: PlatformErrorGlfwException) {
+    // Wayland reports a key without a character as an error, e.g. the decimal key of the keypad, which is also Delete
+    null
+  }
+
+  private fun canHaveName(key: GlfwKey): Boolean =
+    key != GlfwKey.Unknown && glfwGetKeyScancode(key) != MISSING_KEY_SCANCODE && checkKeyboardLayoutKnown()
+
+  /** Wayland sends the layout before the first focus. GLFW crashes there if asked for a key name without a layout. */
+  private fun checkKeyboardLayoutKnown(): Boolean {
+    if (!isKeyboardLayoutKnown) {
+      isKeyboardLayoutKnown = platform != GlfwPlatform.Wayland || openWindows.any(GlfwWindow::isFocused)
+    }
+    return isKeyboardLayoutKnown
+  }
+
+  /**
+   * The text in the clipboard of the system, or `null` if it is empty or contains no text.
+   *
+   * On X11 and Wayland, reading it waits for the application that owns the clipboard.
+   * On Wayland, it is available only while a window has the input focus, after the pending events were processed.
+   *
+   * @throws PlatformErrorGlfwException If a platform-specific error occurred,
+   *   e.g. because another application is using the clipboard on Windows; trying again later is safe.
+   */
+  val clipboardText: String?
+    get() = run("Glfw.clipboardText", ::glfwGetClipboardString)
+
+  /**
+   * Replaces the contents of the clipboard of the system.
+   * On Wayland, it may have no effect before a window has got the input focus.
+   *
+   * @throws IllegalArgumentException If [text] contains the character `\u0000`, at which GLFW would cut it off.
+   * @throws PlatformErrorGlfwException If a platform-specific error occurred.
+   */
+  fun setClipboardText(text: String) {
+    val terminatorIndex = text.indexOf('\u0000')
+    require(terminatorIndex == -1) { "The clipboard text must not contain \\u0000, found at index $terminatorIndex" }
+    run("Glfw.setClipboardText") { glfwSetClipboardString(text) }
+  }
 
   /**
    * Creates a window with an OpenGL or OpenGL ES context, which is not made current.
@@ -91,13 +155,23 @@ class Glfw private constructor() : AutoCloseable {
     create: () -> W
   ): W {
     val configuration = GlfwWindowConfiguration().apply(configure)
+    var created: W? = null
 
-    return run(operation) {
-      // GLFW keeps the hints of the previous window
-      glfwDefaultWindowHints()
-      configuration.applyHints()
-      applyContextHints()
-      create().also(openWindows::add)
+    try {
+      return run(operation) {
+        // GLFW keeps the hints of the previous window
+        glfwDefaultWindowHints()
+        configuration.applyHints()
+        applyContextHints()
+        create().also {
+          openWindows += it
+          created = it
+        }
+      }
+    } catch (failure: Throwable) {
+      // destroying a window closed in a listener can fail although this one was created, which nobody could close then
+      created?.let { window -> runCatching(window::close).onFailure(failure::addSuppressed) }
+      throw failure
     }
   }
 
@@ -105,9 +179,9 @@ class Glfw private constructor() : AutoCloseable {
    * Processes the pending events without waiting.
    *
    * On some platforms it blocks while the user moves or resizes a window or uses its menu.
-   * If a callback throws, this function throws the exception after the events were processed.
+   * If a listener throws, this function throws the exception after the events were processed.
    *
-   * It cannot be called in a callback.
+   * It cannot be called in a listener.
    *
    * @throws PlatformErrorGlfwException If a platform-specific error occurred.
    */
@@ -129,7 +203,7 @@ class Glfw private constructor() : AutoCloseable {
 
   private fun processEvents(operation: String, process: () -> Unit) {
     calls.checkMainThread(operation)
-    check(!calls.isCallInProgress) { "$operation cannot be called in a callback" }
+    check(!calls.isCallInProgress) { "$operation cannot be called in a listener or callback" }
     run(operation, process)
   }
 
@@ -143,7 +217,7 @@ class Glfw private constructor() : AutoCloseable {
    * Closes the remaining windows and terminates GLFW.
    *
    * It has no effect if the session is closed already.
-   * It cannot be called in a callback: set [GlfwWindow.shouldClose] there and leave the event loop instead.
+   * It cannot be called in a listener: set [GlfwWindow.shouldClose] there and leave the event loop instead.
    *
    * The contexts of the windows must not be current on another thread.
    *
@@ -152,7 +226,7 @@ class Glfw private constructor() : AutoCloseable {
   override fun close() {
     calls.checkMainThread("Glfw.close")
     if (isClosed) return
-    check(!calls.isCallInProgress) { "Glfw.close cannot be called in a callback" }
+    check(!calls.isCallInProgress) { "Glfw.close cannot be called in a listener or callback" }
 
     isClosed = true
     openWindows.forEach(GlfwWindow::markClosed)
@@ -174,6 +248,9 @@ class Glfw private constructor() : AutoCloseable {
   }
 
   companion object {
+
+    /** What GLFW returns as the scancode of a key that the platform or the keyboard does not have. */
+    private const val MISSING_KEY_SCANCODE = -1
 
     /**
      * Initializes GLFW on the calling thread, which must be the main thread of the process on macOS.

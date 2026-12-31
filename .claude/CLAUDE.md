@@ -49,6 +49,9 @@ GLFW is linked statically: the local `plugins/glfw-natives` plugin provides `lib
   - Depends on `kof-glfw-wrapper`.
   - Calls restricted to the main thread go through `MainThreadCalls`,
     which checks the thread and defers destroying objects released in a callback until the call returns.
+  - Events are `GlfwEventSource`s, which `CallbackEventSource` implements on top of a wrapper callback.
+    Tests invoke the native callback for events the Null platform does not send (`GlfwWindowEventsTest`).
+  - `GlfwWaylandTest` is skipped without a Wayland compositor, which CI does not have.
 - **`plugins/detekt`** — Kotlin Toolchain plugin that registers the `detekt` check,
   enabled for the library modules by the module template and for `plugins/glfw-natives` by its `module.yaml`.
 - **`plugins/glfw-natives`** — Kotlin Toolchain plugin (`jvm/amper-plugin`) that provisions GLFW and generates the cinterop definition.

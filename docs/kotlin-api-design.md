@@ -1,6 +1,6 @@
 # Design of the Kotlin API (`kof-glfw`)
 
-Status: implemented up to step 1 of the [order of implementation](#order-of-implementation).
+Status: implemented up to step 2 of the [order of implementation](#order-of-implementation).
 
 `kof-glfw` is the third tier of the project: a Kotlin-first API on top of `kof-glfw-wrapper`.
 The wrapper keeps the functions and rules of GLFW, and leaves it to the application to follow the rules.
@@ -184,9 +184,12 @@ So the rule cannot depend on `pollEvents` alone:
 - `Glfw.close()` and processing events in a listener throw an `IllegalStateException`.
   Set `shouldClose` and leave the event loop instead of closing the session.
 
-The session recognizes a listener by its own GLFW call being in progress on the main thread.
-So this also covers callbacks set with the wrapper,
-but not a callback invoked while the application calls the wrapper directly.
+The session recognizes a listener also if none of its own GLFW calls is in progress:
+the system sends events while the application shows a native dialog, or calls the wrapper directly.
+Then the next call of the session destroys the window, before doing anything else.
+
+A callback set with the wrapper is recognized only by a call of the session being in progress.
+So it must not use this module while the application calls the wrapper directly.
 
 ## Optional features
 
@@ -213,8 +216,10 @@ So these are different:
 
 - Single actions a platform does not support, such as setting the icon or the opacity,
   throw a `FeatureUnavailableGlfwException`, as ignoring them would hide that nothing happened.
+  GLFW reports some of them with another error, which the KDoc of the property tells.
 - Setting the cursor position on Wayland works only while the cursor is disabled, so it throws otherwise.
 - Raw mouse motion is a single setting, for which `glfw.isRawMouseMotionSupported` is enough.
+  Disabling it is always allowed, although GLFW refuses even that without support.
 - `glfw.createStandardCursorOrNull(shape)` returns `null` if the system has no cursor of this shape.
   As `window.cursor = null` selects the default cursor, its result can be assigned without a check.
 
@@ -302,13 +307,18 @@ interface GlfwEventSource<out T> {
 - One interface for all sources keeps the add-ons small: `asFlow()` is one function, not one per event.
 - Listeners run on the main thread in the order of their registration, before the GLFW call returns.
   Only so can they reject a close request, or redraw while the user resizes the window.
+- If a listener closes the window, the ones after it do not get the event, as they could not use the window anymore.
 - If a listener throws, the others still run.
-  The GLFW call then throws the first exception, with the later ones suppressed, as in the wrapper.
+  The outermost GLFW call then throws the first exception, with the later ones suppressed, as in the wrapper.
+- A listener that causes another event interrupts the current one.
+  The listeners after it get the new event first and the outdated one last, so they should read the current state.
+  Delaying the new event instead would break the promise that listeners run before the GLFW call returns.
 - A listener added or removed during an event takes effect from the next event.
 - The GLFW callback is set with the first listener.
   This matters for joysticks, as setting their callback initializes the joystick support of GLFW.
 - GLFW has one callback per window and event.
-  Setting it with the wrapper on a window of this module replaces all listeners of that event; the KDoc says so.
+  Setting it with the wrapper on a window of this module replaces all listeners of that event,
+  including ones added later; the KDoc says so.
 - Setting `shouldClose` in code sends no close request, as in GLFW.
 
 ## Input
@@ -316,11 +326,17 @@ interface GlfwEventSource<out T> {
 - Polling: `window.isPressed(key)`, `window.isPressed(button)`, `var cursorPosition`.
 - Modes: `var cursorMode`, `var hasStickyKeys`, `var hasStickyMouseButtons`, `var reportsLockKeys`,
   `var usesRawMouseMotion`.
+- Key names: `glfw.keyName(key)` returns what a key produces in the current keyboard layout,
+  e.g. for showing a keyboard shortcut, or `null` if it is unknown, not printable or missing on the keyboard.
+  There is no variant for scancodes: GLFW has no names for unknown keys either,
+  and returns control characters or errors for the scancodes of keys that are not printable.
+  On Wayland, GLFW 3.4 crashes before it received the keyboard layout,
+  so there the names are `null` until `keyName` is called while a window has the input focus.
 - `var cursor: GlfwCursor?` returns `null` after the cursor was closed,
   as GLFW then switches back to the default cursor.
 - `GlfwJoystick` stands for one of the 16 slots, not for a device, so it never becomes invalid.
   Its state is `null` if no device is connected.
-- `glfw.clipboardText` and `glfw.setClipboardText(text)`.
+- `glfw.clipboardText` and `glfw.setClipboardText(text)`, which refuses text that GLFW would cut off at `\u0000`.
 
 Not included, but available in the wrapper:
 the GLFW timer (Kotlin has `TimeSource.Monotonic`), user pointers (listeners can capture objects),
@@ -378,7 +394,9 @@ They are what the Vulkan module and the native access functions use.
   A test can take the callback of the wrapper this way, set it again and call it.
 - The Null platform has window positions and gamma ramps, and CI runs Linux tests only on X11.
   So the behavior on Wayland is tested only by the function deriving the availability from the platform,
-  unless CI gets a headless Wayland compositor.
+  and by `GlfwWaylandTest`, which is skipped unless CI gets a headless Wayland compositor.
+- The Null platform has all keys and supports raw mouse motion,
+  so the tests of missing ones use the platform of the test machine.
 - Each sample becomes a program that CI compiles.
 
 ## Order of implementation

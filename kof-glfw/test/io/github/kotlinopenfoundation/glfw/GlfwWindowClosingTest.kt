@@ -2,6 +2,8 @@ package io.github.kotlinopenfoundation.glfw
 
 import io.github.kotlinopenfoundation.geometry.IntVector2
 import io.github.kotlinopenfoundation.glfw.wrapper.*
+import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwPlatform
+import io.github.kotlinopenfoundation.glfw.wrapper.exception.NotInitializedGlfwException
 import kotlin.test.*
 
 /** User data of a window, which the wrapper forgets when it destroys the window. */
@@ -94,6 +96,55 @@ class GlfwWindowClosingTest {
       assertTrue(window.isClosed)
       assertNull(glfwGetWindowUserPointer(handle))
     }
+
+  /** Like the events the system sends while the application shows a native dialog. */
+  @Test
+  fun `a window closed in a listener without a call of the session is destroyed by the next call`() =
+    withNullPlatformWindow { glfw, window ->
+      val handle = window.handle
+      glfwSetWindowUserPointer(handle, NOT_DESTROYED)
+      window.sizeChanges.listen { window.close() }
+
+      glfwSetWindowSize(handle, IntVector2(400, 300))
+
+      assertTrue(window.isClosed)
+      assertEquals(NOT_DESTROYED, glfwGetWindowUserPointer(handle))
+      glfw.pollEvents()
+      assertNull(glfwGetWindowUserPointer(handle))
+    }
+
+  @Test
+  fun `a session can be closed after a listener closed a window without a call of the session`() {
+    val glfw = Glfw.initialize { platform = GlfwPlatform.Null }
+    val window = glfw.createTestWindow()
+    window.sizeChanges.listen { window.close() }
+    glfwSetWindowSize(window.handle, IntVector2(400, 300))
+
+    glfw.close()
+
+    assertFailsWith<NotInitializedGlfwException> { glfwGetPlatform() }
+  }
+
+  @Test
+  fun `a session cannot be used for events or closed in a listener without a call of the session`() =
+    withNullPlatformWindow { glfw, window ->
+      window.sizeChanges.listen { assertFailsWith<IllegalStateException> { glfw.pollEvents() } }
+      window.sizeChanges.listen { assertFailsWith<IllegalStateException> { glfw.close() } }
+
+      glfwSetWindowSize(window.handle, IntVector2(400, 300))
+
+      assertFalse(glfw.isClosed)
+      glfw.pollEvents()
+    }
+
+  @Test
+  fun `a window is closed if creating it fails because of an earlier one`() = withNullPlatformSession { glfw ->
+    glfw.calls.runCallback { glfw.calls.release("close") { throw NoSuchElementException("earlier window") } }
+
+    assertFailsWith<NoSuchElementException> { glfw.createTestWindow() }
+
+    assertEquals(emptySet(), glfw.openWindows)
+  }
 
   @Test
   fun `a session cannot be closed in a callback`() = withNullPlatformWindow { glfw, window ->
