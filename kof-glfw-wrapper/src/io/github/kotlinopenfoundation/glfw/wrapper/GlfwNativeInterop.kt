@@ -2,7 +2,7 @@ package io.github.kotlinopenfoundation.glfw.wrapper
 
 /**
  * Marks wrapper APIs whose signatures expose Kotlin/Native C interop types (`CPointer`, `CFunction`, ...)
- * or which exist only for calling the C bindings directly.
+ * or objects and IDs of the window system, or which exist only for calling the C bindings directly.
  *
  * They are meant for interoperating with native code (OpenGL function loading, custom allocators, native handles).
  * APIs exposing C interop types additionally require opting in to `kotlinx.cinterop.ExperimentalForeignApi`.

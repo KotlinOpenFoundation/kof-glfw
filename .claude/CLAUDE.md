@@ -58,7 +58,8 @@ Configured per module in `module.yaml`.
 
 ### Source Layout
 
-Kotlin Toolchain layout: `src/` (common), `test/` (common tests), `test@linux/`, `test@mingw/`, `test@apple/` (platform tests), `testResources/`.
+Kotlin Toolchain layout: `src/` (common), `src@linux/`, `src@mingw/`, `src@macos/` (platform code),
+`test/` (common tests), `test@linux/`, `test@mingw/`, `test@macos/`, `test@apple/` (platform tests), `testResources/`.
 
 ### C Interop
 
@@ -67,6 +68,8 @@ Kotlin Toolchain layout: `src/` (common), `test/` (common tests), `test@linux/`,
 - `glfw3.h` declares the functions using Vulkan types only after the Vulkan header, so the definition fakes that header
   with opaque types; the bindings neither contain the Vulkan API nor need the Vulkan loader for linking.
   A GLFW update that uses another Vulkan type needs another fake type there
+- `glfw3native.h` gets fake types of X11, Wayland, EGL, OSMesa and Cocoa the same way;
+  only the Windows types come from the real header, which cinterop maps to `platform.windows`
 - Platform-specific compiler/linker options are set per target in the generated `.def`
 - Do not add `cnames.structs` typealiases (e.g. `GLFWwindow = COpaque`): they shadow the cinterop forward declarations and cause `IrLinkageError` at runtime
 - Kotlin Toolchain does not support test-only cinterop, so Linux tests load OpenGL functions at runtime via `glfwGetProcAddress`
@@ -75,19 +78,22 @@ Kotlin Toolchain layout: `src/` (common), `test/` (common tests), `test@linux/`,
 
 The wrapper lives under `kof-glfw-wrapper/src/.../wrapper/`:
 
-- **Root package** — Top-level GLFW functions in one file per GLFW reference group (`CoreModule.kt`, `WindowModule.kt`, `MonitorModule.kt`, `InputModule.kt`, `ContextModule.kt`, `VulkanModule.kt`), named like the C functions (`glfwCreateWindow`, ...). Typed queries (`GlfwWindowAttribute`, `GlfwSettableWindowAttribute`, `GlfwInputMode`) are sealed classes with a data object per GLFW constant. `GlfwCallGuard.kt` holds the error handling, `GlfwNativeInterop.kt` the opt-in marker.
+- **Root package** — Top-level GLFW functions in one file per GLFW reference group (`CoreModule.kt`, `WindowModule.kt`, `MonitorModule.kt`, `InputModule.kt`, `ContextModule.kt`, `VulkanModule.kt`, `NativeModule.kt`), named like the C functions (`glfwCreateWindow`, ...). Typed queries (`GlfwWindowAttribute`, `GlfwSettableWindowAttribute`, `GlfwInputMode`) are sealed classes with a data object per GLFW constant. `GlfwCallGuard.kt` holds the error handling, `GlfwNativeInterop.kt` the opt-in marker.
 - **`enums/`** — Enum classes wrapping GLFW integer constants in a `glfwValue: Int` property. Enums used as hint, attribute or input mode values implement `GlfwValue`; several enums have a `fromGlfwValue()` companion for reverse lookup. `GlfwModifierKey` is a value class over bitmask flags.
 - **`exception/`** — sealed `GlfwException` base class with 14 typed subclasses, one per `GlfwErrorCode`. All extend `RuntimeException`.
 - **`hints/`** — Window and init hints (`GlfwWindowHint`, `GlfwInitHint`) as sealed classes with a data object per hint, and the internal value conversions (`mapToGlfwInt.kt`).
 - **`types/`** — Handle types (`GlfwWindowHandle`, `GlfwMonitorHandle`, `GlfwCursorHandle`
   as inline value classes with an `internal` `CPointer`),
-  data classes (`GlfwVideoMode`, `GlfwImage`, `GlfwGamepadState`, `GlfwGammaRamp`, `GlfwError`, `GlfwVersion`),
+  data classes (`GlfwVideoMode`, `GlfwImage`, `GlfwGamepadState`, `GlfwGammaRamp`, `GlfwError`, `GlfwVersion`,
+  `GlfwWindowFrameSize`, `GlfwOSMesaColorBuffer`, `GlfwOSMesaDepthBuffer`),
   the `JoystickHatState` value class and the internal `CallbackStore`.
   Positions, sizes and areas use the `kof-geometry` types.
 
 Key conventions:
 - Wrapper types are prefixed with `Glfw`, except joystick types (`Joystick`, `JoystickButtonState`, `JoystickHatDirection`, `JoystickHatState`), `MemoryAllocator` and the types of `kof-glfw-vulkan-wrapper`, which are prefixed with `Vulkan`
-- The public API must not expose C interop types; the exceptions (OpenGL proc address, custom allocator, `nativePointer` of the handles) are marked `@GlfwNativeInterop` (opt-in). GLFW functions taking Vulkan types are in `kof-glfw-vulkan-wrapper`, which wraps the Vulkan handles in value classes: only their constructors and `nativePointer`, function pointers and the Vulkan allocator are marked `@GlfwNativeInterop`; the deprecated `glfwSetCharModsCallback` is not wrapped
+- A symbol GLFW ignores on other platforms (hints, `GlfwPlatform`) stays in common code;
+  one GLFW does not contain there (native access) belongs to `src@<platform>`, in `NativeModule.<platform>.kt`
+- The public API must not expose C interop types; the exceptions (OpenGL proc address, custom allocator, native access, `nativePointer` of the handles) are marked `@GlfwNativeInterop` (opt-in). GLFW functions taking Vulkan types are in `kof-glfw-vulkan-wrapper`, which wraps the Vulkan handles in value classes: only their constructors and `nativePointer`, function pointers and the Vulkan allocator are marked `@GlfwNativeInterop`; the deprecated `glfwSetCharModsCallback` is not wrapped
 - User pointers hold Kotlin objects (`Any?`) kept on the Kotlin side; per-object callbacks and user data are released by `glfwDestroyWindow`, `glfwTerminate` and monitor/joystick disconnection (`glfwInit` installs the monitor callback, the joystick callback is installed once joysticks are used, as it initializes joystick support)
 - `@OptIn(ExperimentalForeignApi::class)` on all FFI-touching code
 - KDoc on all public APIs with `@property`, `@since`, and GLFW doc references; each module file references its GLFW reference group in a `// GLFW reference:` line instead of section banners
@@ -97,6 +103,8 @@ Key conventions:
 - `GlfwVulkanTest` of `kof-glfw-vulkan-wrapper` replaces the Vulkan loader with `FakeVulkan`, so it needs no driver.
   `GlfwVulkanDriverTest` uses the driver of the test machine: without one it is skipped,
   or fails if `KOF_REQUIRE_VULKAN` is set, as in CI
+- The OSMesa test of `GlfwNativeAccessTest` is skipped without OSMesa, or fails if `KOF_REQUIRE_OSMESA` is set,
+  as in CI on Linux
 - Calls creating something GLFW keeps (`glfwInit`, windows, cursors) go through `glfwCreationCall(release) { }` instead: errors GLFW reports although the creation succeeded are only logged, and the created object is released before a callback failure is rethrown
 - Callback bodies passed to `staticCFunction` run in `captureCallbackFailure { }`: Kotlin exceptions must not propagate through C frames, so a failure is rethrown by the outermost `glfwCall` after the dispatching GLFW call returns; calls nested in callbacks throw only their own GLFW error
 - Input, monitor, joystick, window close and window content scale callback bodies live in internal `dispatch*Event` functions that the `staticCFunction`s forward to; tests call them directly, as GLFW cannot inject these events. Other window callbacks are tested on the GLFW Null platform (`withNullPlatform` test fixture), which delivers window events synchronously on every OS
@@ -136,8 +144,9 @@ GitHub Actions (`.github/workflows/build.yaml`)
   and fails below `minimum_coverage` of `.github/scripts/measure-coverage.sh`;
   GitHub shows the coverage in pull requests if Code Quality is enabled in the repository settings
 - The Linux x64 job also compares the public ABI of the library modules with their `api/*.klib.api` files,
-  except of the generated `kof-glfw-interop`; Kotlin Toolchain has no ABI check for klibs,
-  so `.github/scripts/check-abi.sh` uses its klib tool
+  except of the generated `kof-glfw-interop` and of the code only for macOS;
+  `api/<module>.mingwX64.klib.api` lists how Windows differs from Linux.
+  Kotlin Toolchain has no ABI check for klibs, so `.github/scripts/check-abi.sh` uses its klib tool
 - Linux arm64: Kotlin/Native has no Linux arm64 host compiler, so GLFW is built on `ubuntu-24.04-arm` (`kotlin task :kof-glfw-interop:provideGlfw@glfw-natives`), the test binaries are linked on x64 and run on `ubuntu-24.04-arm`
 - On Windows, `kotlin.bat` must first run from PowerShell/cmd with `System32` first on `PATH`: Git Bash's GNU tar can't extract the toolchain
 - `dependency-submission` job: submits the runtime dependencies of the library modules and GLFW to GitHub on pushes to `main`,
