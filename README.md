@@ -161,6 +161,22 @@ On macOS, MoltenVK is listed as a physical device only
 if the instance is also created with the `VK_KHR_portability_enumeration` extension
 and the flag `VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR`.
 
+### 4) Accessing the native window
+
+The functions of the [native access](https://www.glfw.org/docs/3.4/group__native.html) group
+return the objects of the operating system behind a window, e.g. for creating a rendering surface with another library.
+Except for the ones only using strings,
+they require opting in to `GlfwNativeInterop`, and to `kotlinx.cinterop.ExperimentalForeignApi` if they return pointers.
+Most of them are available only in code for their platform:
+
+- Windows: `glfwGetWin32Window`, `glfwGetWGLContext`, ...
+- macOS: `glfwGetCocoaWindow`, `glfwGetCocoaView`, `glfwGetNSGLContext`, ...
+- Linux: `glfwGetX11Window`, `glfwGetX11Display`, `glfwGetWaylandWindow`, `glfwGetWaylandDisplay`, ...
+- all platforms: the functions for EGL and OSMesa, e.g. `glfwGetEGLContext`
+
+On Linux, GLFW selects X11 or Wayland at runtime.
+Check `glfwGetPlatform()` first, as the functions of the other one throw a `PlatformUnavailableGlfwException`.
+
 ## Platform specifics and prerequisites
 
 - Windows (MinGW x64): Requires a Mingw toolchain on the build machine
@@ -249,7 +265,8 @@ Check the code quality with [detekt](https://detekt.dev) (configured in `detekt.
 ./kotlin check detekt
 ```
 
-The files `api/<module>.klib.api` list the public ABI of the library modules, and CI fails if it differs from them.
+The files `api/*.klib.api` list the public ABI of the library modules, and CI fails if it differs from them.
+The declarations available only on macOS are not listed.
 After an intended change of the API, update and commit them
 (on Windows in Git Bash, not with the `bash` command of WSL):
 
@@ -270,6 +287,7 @@ docker compose run --build --rm linux-kotlin \
 The tests creating a surface with a real Vulkan driver are skipped on machines without a driver.
 Set the environment variable `KOF_REQUIRE_VULKAN` to let them fail instead if no driver is found, as CI does.
 On macOS install the driver with `brew install vulkan-loader molten-vk`.
+Likewise, the test with OSMesa is skipped without this library, unless `KOF_REQUIRE_OSMESA` is set, as in CI on Linux.
 
 Publishing to GitHub Packages uses the same credentials, whose token then also needs the `write:packages` scope:
 

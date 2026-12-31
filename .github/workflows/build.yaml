@@ -146,7 +146,7 @@ jobs:
           retention-days: 7
           path: build/coverage/merged/**
 
-      # a single platform is enough, as the library modules have only common code
+      # a single host is enough, as it can compile the libraries for Linux and Windows
       - name: Check public ABI (Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: bash .github/scripts/check-abi.sh

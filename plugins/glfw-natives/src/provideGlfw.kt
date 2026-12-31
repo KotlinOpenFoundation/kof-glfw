@@ -76,9 +76,60 @@ fun provideGlfw(
 }
 
 /**
+ * Part of the cinterop definition declaring the native access functions GLFW contains on the target platform.
+ *
+ * The types are opaque like the Vulkan types in [glfwDefinition],
+ * as the X11, Wayland, Cocoa, EGL and OSMesa headers are not available on all build machines.
+ * Only the Windows types come from the real header: cinterop maps them to the ones of `platform.windows`.
+ */
+private val NATIVE_ACCESS_DECLARATIONS = """
+    |#define GLFW_NATIVE_INCLUDE_NONE
+    |
+    |#define GLFW_EXPOSE_NATIVE_EGL
+    |#define EGLDisplay void*
+    |#define EGLContext void*
+    |#define EGLSurface void*
+    |
+    |#define GLFW_EXPOSE_NATIVE_OSMESA
+    |struct osmesa_context;
+    |#define OSMesaContext struct osmesa_context*
+    |
+    |#ifdef _WIN32
+    |#define GLFW_EXPOSE_NATIVE_WIN32
+    |#define GLFW_EXPOSE_NATIVE_WGL
+    |#endif
+    |
+    |#ifdef __APPLE__
+    |#define GLFW_EXPOSE_NATIVE_COCOA
+    |#define GLFW_EXPOSE_NATIVE_NSGL
+    |#define CGDirectDisplayID unsigned int
+    |#define id void*
+    |#endif
+    |
+    |#ifdef __linux__
+    |#define GLFW_EXPOSE_NATIVE_X11
+    |#define GLFW_EXPOSE_NATIVE_GLX
+    |#define GLFW_EXPOSE_NATIVE_WAYLAND
+    |struct _XDisplay;
+    |struct __GLXcontextRec;
+    |struct wl_display;
+    |struct wl_output;
+    |struct wl_surface;
+    |#define Display struct _XDisplay
+    |#define Window unsigned long
+    |#define RRCrtc unsigned long
+    |#define RROutput unsigned long
+    |#define GLXContext struct __GLXcontextRec*
+    |#define GLXWindow unsigned long
+    |#endif
+    |
+    |#include <GLFW/glfw3native.h>
+""".trimMargin()
+
+/**
  * GLFW cinterop definition embedding the static library of each target in [staticLibraryDirs].
- * Paths are quoted, so the project may live in a directory with spaces. They are only used by cinterop,
- * the klibs contain no paths of the build machine.
+ * Paths are quoted, so the project may live in a directory with spaces.
+ * They are only used by cinterop: the klibs embed the libraries, although their manifests still name the paths.
  *
  * `glfw3.h` declares the functions using Vulkan types only if the Vulkan header is included before.
  * The definition pretends that with opaque types, as cinterop would bind the whole Vulkan API with the real header.
@@ -119,7 +170,14 @@ private fun glfwDefinition(packageName: String, includeDir: Path, staticLibraryD
     |#define VkAllocationCallbacks void
     |#define PFN_vkGetInstanceProcAddr __typeof__(void (*(*)(struct VkInstance_T* instance, const char* name))(void))
     |
+    |#ifdef _WIN32
+    |// before glfw3.h, which would define macros of this header otherwise
+    |#include <windef.h>
+    |#endif
+    |
     |#include <GLFW/glfw3.h>
+    |
+    |$NATIVE_ACCESS_DECLARATIONS
     |""".trimMargin()
 }
 

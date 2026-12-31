@@ -34,6 +34,9 @@ exceptions:
     exceptionNames: [ 'Error', 'Exception', 'NullPointerException', 'RuntimeException' ]
 
 naming:
+  FunctionNaming:
+    # test names are sentences
+    excludes: [ '**/test/**', '**/test@*/**' ]
   InvalidPackageDeclaration:
     # the sources of the plugins are not in package directories
     excludes: [ '**/plugins/**' ]

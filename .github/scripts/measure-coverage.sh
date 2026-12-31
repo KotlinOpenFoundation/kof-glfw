@@ -16,7 +16,7 @@ coverage_dir=$project_dir/build/coverage
 rm -rf "$coverage_dir"
 mkdir -p "$coverage_dir"
 
-include_path=$(printf '%s,' "$project_dir"/kof-*/src)
+include_path=$(printf '%s,' "$project_dir"/kof-*/src "$project_dir"/kof-*/src@linux)
 
 for module in "${modules[@]}"; do
   binary=$project_dir/build/tasks/_${module}_linkLinuxX64TestDebug/${module}_test.kexe
