@@ -138,8 +138,8 @@ fun <T> glfwGetInputMode(window: GlfwWindowHandle, mode: GlfwInputMode<T>): T {
  * @param mode The input mode to set.
  * @param value The new value of the input mode.
  * @throws NotInitializedGlfwException If GLFW has not been initialized.
- * @throws PlatformErrorGlfwException If a platform-specific error occurred.
- * @throws FeatureUnavailableGlfwException If the platform does not support the value, e.g. raw mouse motion.
+ * @throws PlatformErrorGlfwException If a platform-specific error occurred,
+ *   or for any value of [GlfwInputMode.RawMouseMotion] unless [glfwRawMouseMotionSupported].
  * @throws FeatureNotImplementedGlfwException If GLFW does not implement the value on the platform,
  *   e.g. [GlfwCursorMode.Captured] on macOS.
  * @since GLFW 3.0
@@ -167,13 +167,17 @@ fun glfwRawMouseMotionSupported(): Boolean =
  *
  * If the key is `GLFW_KEY_UNKNOWN`, the scancode is used to identify the key, otherwise the scancode is ignored.
  *
+ * **Wayland:** GLFW crashes if this function is called before it received the keyboard layout.
+ * It has the layout once a window got the input focus, or if it uses libdecor, usually after the initialization.
+ *
  * This function must only be called from the main thread.
  *
  * @param key The key to query, or [GlfwKey.Unknown] for scancode lookup.
  * @param scancode The scancode of the key to query.
  * @return The UTF-8 encoded, layout-specific name of the key, or `null` if the key is not printable.
  * @throws NotInitializedGlfwException If GLFW has not been initialized.
- * @throws InvalidValueGlfwException If [key] is [GlfwKey.Unknown] and the scancode is not valid.
+ * @throws InvalidValueGlfwException If [key] is [GlfwKey.Unknown] and the scancode is not valid,
+ *   or if [glfwGetKeyScancode] returns -1 for a printable [key].
  * @throws PlatformErrorGlfwException If a platform-specific error occurred.
  * @since GLFW 3.2
  */
@@ -653,6 +657,8 @@ internal fun dispatchDropEvent(nativeWindow: CPointer<GLFWwindow>?, count: Int, 
   captureCallbackFailure {
     val window = callbackWindowOf(nativeWindow)
     val dropCallback = dropCallbackStore[window.pointer] ?: return@captureCallbackFailure
+    // X11 sends an event without a path array if the dropped data contains no paths
+    if (count == 0) return@captureCallbackFailure
     val pathArray = checkNotNull(paths) { "GLFW reported $count dropped paths without a path array" }
     val droppedPaths = (0 until count).map { index ->
       checkNotNull(pathArray[index]) { "GLFW reported a null dropped path at index $index" }.toKString()

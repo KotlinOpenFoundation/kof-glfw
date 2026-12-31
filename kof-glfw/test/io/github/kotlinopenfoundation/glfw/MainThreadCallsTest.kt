@@ -40,6 +40,48 @@ class MainThreadCallsTest {
   }
 
   @Test
+  fun `a release in a callback without a call runs before the next call`() {
+    calls.runCallback {
+      calls.release("close") { steps += "release" }
+      calls.run("nested") { steps += "nested" }
+    }
+    steps += "callback returned"
+
+    calls.run("next") { steps += "next" }
+
+    assertEquals(listOf("nested", "callback returned", "release", "next"), steps)
+  }
+
+  @Test
+  fun `a failed release of an earlier callback is thrown after the next call`() {
+    val releaseFailure = IllegalArgumentException("release")
+    calls.runCallback { calls.release("close") { throw releaseFailure } }
+
+    val thrown = assertFailsWith<IllegalArgumentException> { calls.run("next") { steps += "next" } }
+
+    assertSame(releaseFailure, thrown)
+    assertEquals(listOf("next"), steps)
+  }
+
+  @Test
+  fun `a call is still in progress after a callback invoked during it`() {
+    calls.run("outer") {
+      calls.runCallback { steps += "callback" }
+      calls.release("close") { steps += "release" }
+      steps += "outer"
+    }
+
+    assertEquals(listOf("callback", "outer", "release"), steps)
+  }
+
+  @Test
+  fun `code after a failed callback is not considered to run in one`() {
+    assertFails { calls.runCallback { error("callback") } }
+
+    assertFalse(calls.isCallInProgress)
+  }
+
+  @Test
   fun `a failed call still runs the releases and throws its failure first`() {
     val callFailure = IllegalArgumentException("call")
     val releaseFailure = IllegalArgumentException("release")

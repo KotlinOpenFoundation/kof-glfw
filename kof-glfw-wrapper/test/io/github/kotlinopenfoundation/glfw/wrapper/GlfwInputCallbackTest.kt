@@ -96,6 +96,17 @@ class GlfwInputCallbackTest {
     assertEquals(listOf(DoubleVector2(0.0, -1.0)), offsets)
   }
 
+  /** X11 sends such an event if the dropped data contains only comments or empty lines. */
+  @Test
+  fun `a drop event without paths is ignored`() = withNullPlatformWindow { window ->
+    val droppedPaths = mutableListOf<List<String>>()
+    glfwSetDropCallback(window) { _, paths -> droppedPaths += paths }
+
+    glfwCall { dispatchDropEvent(window.pointer, 0, null) }
+
+    assertEquals(emptyList(), droppedPaths)
+  }
+
   @Test
   fun `a drop event is delivered with the dropped paths`() = withNullPlatformWindow { window ->
     val droppedPaths = mutableListOf<List<String>>()

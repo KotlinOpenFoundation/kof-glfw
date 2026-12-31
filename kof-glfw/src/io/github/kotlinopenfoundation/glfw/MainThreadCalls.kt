@@ -6,13 +6,16 @@ package io.github.kotlinopenfoundation.glfw
  * GLFW forbids destroying objects in a callback, and may invoke callbacks during any call.
  * Code of the application that runs during a call can only be a callback,
  * so objects released meanwhile are destroyed when that call has returned.
+ *
+ * The system may also invoke callbacks without such a call, e.g. while a native dialog is open.
+ * They are recognized if they use [runCallback], and objects released by them are destroyed by the next call.
  */
 internal class MainThreadCalls {
 
   private val mainThread = currentThread
   private val deferredReleases = ArrayDeque<() -> Unit>()
 
-  /** Whether a call is in progress, so the code asking for it runs in a callback; only valid on the main thread. */
+  /** Whether a call or callback is in progress, so the asking code runs in a callback; only for the main thread. */
   var isCallInProgress = false
     private set
 
@@ -22,6 +25,7 @@ internal class MainThreadCalls {
 
   /**
    * Runs [nativeCall], then the releases deferred by callbacks invoked during it, also if it failed.
+   * Releases deferred by callbacks invoked without a call run before it.
    *
    * @param operation The name of the called API, for the error message.
    */
@@ -29,13 +33,20 @@ internal class MainThreadCalls {
     checkMainThread(operation)
     if (isCallInProgress) return nativeCall()
 
+    val earlierFailures = runDeferredReleases()
     val result = runOutermost(nativeCall)
-    val failures = listOfNotNull(result.exceptionOrNull()) + runDeferredReleases()
-    throwFirst(failures)
+    val releaseFailures = earlierFailures + runDeferredReleases()
+
+    if (releaseFailures.isNotEmpty()) (listOfNotNull(result.exceptionOrNull()) + releaseFailures).throwFirst()
     return result.getOrThrow()
   }
 
-  /** Runs [release] now, or when the call in progress has returned. */
+  /** Runs [callback], which GLFW invoked, so that it is recognized as one even if no call is in progress. */
+  fun runCallback(callback: () -> Unit) {
+    if (isCallInProgress) callback() else runOutermost(callback).getOrThrow()
+  }
+
+  /** Runs [release] now, or if called in a callback, once GLFW allows it. */
   fun release(operation: String, release: () -> Unit) {
     checkMainThread(operation)
     if (isCallInProgress) {
@@ -46,10 +57,12 @@ internal class MainThreadCalls {
   }
 
   /** Runs the deferred releases, including the ones deferred meanwhile, and returns their failures. */
-  private fun runDeferredReleases(): List<Throwable> = buildList {
+  private fun runDeferredReleases(): List<Throwable> {
+    var failures = emptyList<Throwable>()
     while (deferredReleases.isNotEmpty()) {
-      runOutermost(deferredReleases.removeFirst()).exceptionOrNull()?.let(::add)
+      runOutermost(deferredReleases.removeFirst()).onFailure { failures += it }
     }
+    return failures
   }
 
   private fun <T> runOutermost(nativeCall: () -> T): Result<T> {
@@ -59,11 +72,5 @@ internal class MainThreadCalls {
     } finally {
       isCallInProgress = false
     }
-  }
-
-  private fun throwFirst(failures: List<Throwable>) {
-    val first = failures.firstOrNull() ?: return
-    failures.drop(1).forEach(first::addSuppressed)
-    throw first
   }
 }
