@@ -43,9 +43,9 @@ GLFW is linked statically: the local `plugins/glfw-natives` plugin provides `lib
   - Package: `io.github.kotlinopenfoundation.glfw.vulkan.wrapper`.
   - Depends on `kof-glfw-wrapper` and on `kof-vulkan-interop` of the separate `kof-vulkan` project,
     which binds the Vulkan types.
-- **`kof-glfw-kotlin`** — High-level idiomatic Kotlin API.
+- **`kof-glfw`** — High-level idiomatic Kotlin API, designed in `docs/kotlin-api-design.md`.
   - Planned (commented out in `project.yaml`).
-  - Package: `io.github.kotlinopenfoundation.glfw.kotlin`.
+  - Package: `io.github.kotlinopenfoundation.glfw`.
   - Depends on `kof-glfw-wrapper`.
 - **`plugins/detekt`** — Kotlin Toolchain plugin that registers the `detekt` check,
   enabled for the library modules by the module template and for `plugins/glfw-natives` by its `module.yaml`.
