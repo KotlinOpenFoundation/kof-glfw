@@ -1,0 +1,9 @@
+product:
+  type: linux/app
+  platforms: [ linuxX64, linuxArm64 ]
+
+apply:
+  - //templates/sample.module-template.yaml
+
+dependencies:
+  - //samples/kof-glfw-samples

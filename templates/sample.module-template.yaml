@@ -1,0 +1,9 @@
+# Settings shared by the samples, which are not published.
+
+settings:
+  kotlin:
+    # the same as in published-library.module-template.yaml, as klibs of a newer compiler cannot be used
+    version: 2.5.20-Beta1
+
+plugins:
+  detekt: enabled

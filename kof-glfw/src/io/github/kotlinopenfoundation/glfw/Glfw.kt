@@ -109,6 +109,9 @@ class Glfw private constructor() : AutoCloseable {
    * @param title The title of the window.
    * @param context The configuration of the context.
    * @param configure Changes the defaults of the window.
+   * @throws IllegalStateException If [GlfwContextConfiguration.sharedWith] is closed or current on another thread.
+   * @throws InvalidEnumValueGlfwException If [GlfwContextConfiguration.sharedWith] was created
+   *   with another [GlfwContextConfiguration.creationApi].
    * @throws ApiUnavailableGlfwException If the requested API is not available.
    * @throws VersionUnavailableGlfwException If the requested version is not available.
    * @throws FormatUnavailableGlfwException If the requested framebuffer format is not available.
@@ -121,7 +124,10 @@ class Glfw private constructor() : AutoCloseable {
     context: GlfwContextConfiguration = GlfwContextConfiguration.OpenGL(),
     configure: GlfwWindowConfiguration.() -> Unit = {}
   ): GlfwContextWindow = createWindow("Glfw.createWindow", configure, applyContextHints = context::applyHints) {
-    GlfwContextWindow(this, glfwCreateWindow(size, title), title)
+    val sharedHandle = context.sharedWith?.shareableHandle("Glfw.createWindow")
+    GlfwContext.trackCreation {
+      GlfwContextWindow(this, glfwCreateWindow(size, title, share = sharedHandle), title)
+    }
   }
 
   /**
@@ -219,14 +225,15 @@ class Glfw private constructor() : AutoCloseable {
    * It has no effect if the session is closed already.
    * It cannot be called in a listener: set [GlfwWindow.shouldClose] there and leave the event loop instead.
    *
-   * The contexts of the windows must not be current on another thread.
-   *
+   * @throws IllegalStateException If the context of a window is current on another thread,
+   *   or on one that ended without detaching it.
    * @throws PlatformErrorGlfwException If a platform-specific error occurred. The session is closed nevertheless.
    */
   override fun close() {
     calls.checkMainThread("Glfw.close")
     if (isClosed) return
     check(!calls.isCallInProgress) { "Glfw.close cannot be called in a listener or callback" }
+    openWindows.forEach { it.checkContextNotCurrentElsewhere("Glfw.close") }
 
     isClosed = true
     openWindows.forEach(GlfwWindow::markClosed)

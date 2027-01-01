@@ -1,0 +1,10 @@
+# The code of the samples; Kotlin Toolchain needs one application module per operating system to run it.
+product:
+  type: kmp/lib
+  platforms: [ mingwX64, linuxX64, linuxArm64, macosArm64 ]
+
+apply:
+  - //templates/sample.module-template.yaml
+
+dependencies:
+  - //kof-glfw

@@ -1,0 +1,9 @@
+product:
+  type: windows/app
+  platforms: [ mingwX64 ]
+
+apply:
+  - //templates/sample.module-template.yaml
+
+dependencies:
+  - //samples/kof-glfw-samples

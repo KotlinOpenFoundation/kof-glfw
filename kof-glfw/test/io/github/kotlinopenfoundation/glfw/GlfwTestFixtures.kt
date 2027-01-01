@@ -19,13 +19,38 @@ internal fun Glfw.createTestWindow(
   configure: GlfwWindowConfiguration.() -> Unit = {}
 ): GlfwContextlessWindow = createWindowWithoutContext(IntVector2(320, 240), title, configure)
 
+internal fun Glfw.createHiddenWindow(
+  context: GlfwContextConfiguration = GlfwContextConfiguration.OpenGL()
+): GlfwContextWindow = createWindow(IntVector2(320, 240), "kof-glfw context test", context) { isVisible = false }
+
 /** Runs [block] on another thread and returns its result or failure. */
+internal fun <T> onOtherThread(block: () -> T): Result<T> = withOtherThread { it.run(block) }
+
+/** Runs [test] with another thread, which exists until [test] returns. */
 @OptIn(ObsoleteWorkersApi::class)
-internal fun <T> onOtherThread(block: () -> T): Result<T> {
+internal fun <T> withOtherThread(test: (OtherThread) -> T): T {
   val worker = Worker.start()
   try {
-    return worker.execute(TransferMode.SAFE, { block }) { runCatching(it) }.result
+    return test(OtherThread(worker))
   } finally {
     worker.requestTermination().result
   }
+}
+
+/** Runs [test] while [context] is current on another thread. */
+internal fun withContextCurrentElsewhere(context: GlfwContext, test: () -> Unit) = withOtherThread { otherThread ->
+  otherThread.run(context::makeCurrent).getOrThrow()
+  try {
+    test()
+  } finally {
+    // otherwise the session could not be closed, which would fail the following tests too
+    otherThread.run(context::detach).getOrThrow()
+  }
+}
+
+@OptIn(ObsoleteWorkersApi::class)
+internal class OtherThread(private val worker: Worker) {
+
+  /** Runs [block] on this thread and returns its result or failure. */
+  fun <T> run(block: () -> T): Result<T> = worker.execute(TransferMode.SAFE, { block }) { runCatching(it) }.result
 }
