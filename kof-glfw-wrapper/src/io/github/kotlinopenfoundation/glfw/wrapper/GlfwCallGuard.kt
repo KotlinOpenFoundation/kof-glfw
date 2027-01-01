@@ -211,6 +211,16 @@ internal fun takeGlfwErrorForApplication(): GlfwError? {
   return error
 }
 
+/** Forgets the last GLFW error if it has [code]; the call in progress still throws another one. */
+internal fun discardGlfwError(code: GlfwErrorCode) {
+  val error = takeGlfwError() ?: return
+  if (error.code == code) {
+    logger.debug { "Discarded GLFW error: $error" }
+    return
+  }
+  innermostCall?.reportedError = error
+}
+
 /** Returns and clears the last GLFW error of the calling thread. */
 @OptIn(ExperimentalForeignApi::class)
 internal fun takeGlfwError(): GlfwError? = memScoped {

@@ -21,6 +21,22 @@ class GlfwWindowConfiguration internal constructor() {
   /** Whether the window has decorations such as a border and a title bar. */
   var isDecorated: Boolean = true
 
+  /**
+   * The monitor on which the window is in full screen, or `null` for a window on the desktop.
+   *
+   * The monitor switches to the supported video mode closest to the color depth of the framebuffer,
+   * the size of the window and [refreshRate], in this order.
+   * To keep its current mode, use the size and refresh rate of [GlfwMonitor.videoMode].
+   * On Wayland, the mode never changes, and the window gets the size of the monitor.
+   *
+   * The window is always visible, so [isVisible] has no effect, and neither have [isFocused] and [isMaximized].
+   * [isDecorated] and [isFloating] apply after it left the full screen.
+   */
+  var fullScreenMonitor: GlfwMonitor? = null
+
+  /** The refresh rate of the monitor of a full-screen window in Hz, or `null` for the highest one. */
+  var refreshRate: Int? = null
+
   /** Whether the window gets the input focus when it is created. */
   var isFocused: Boolean = true
 
@@ -84,6 +100,7 @@ class GlfwWindowConfiguration internal constructor() {
   internal fun applyHints() {
     glfwWindowHint(GlfwWindowHint.Resizable, isResizable)
     glfwWindowHint(GlfwWindowHint.Visible, isVisible)
+    glfwWindowHint(GlfwWindowHint.RefreshRate, refreshRate)
     glfwWindowHint(GlfwWindowHint.Decorated, isDecorated)
     glfwWindowHint(GlfwWindowHint.Focused, isFocused)
     glfwWindowHint(GlfwWindowHint.FocusOnShow, focusesOnShow)

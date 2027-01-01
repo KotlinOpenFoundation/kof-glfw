@@ -39,6 +39,24 @@ class GlfwErrorHandlingTest {
   }
 
   @Test
+  fun `a discarded error is not thrown by the call in progress`() {
+    glfwCall {
+      io.github.kotlinopenfoundation.glfw.cinterop.glfwPollEvents()
+      discardGlfwError(GlfwErrorCode.NotInitialized)
+    }
+  }
+
+  @Test
+  fun `discarding an error keeps one with another code`() {
+    assertFailsWith<NotInitializedGlfwException> {
+      glfwCall {
+        io.github.kotlinopenfoundation.glfw.cinterop.glfwPollEvents()
+        discardGlfwError(GlfwErrorCode.FeatureUnavailable)
+      }
+    }
+  }
+
+  @Test
   @OptIn(GlfwNativeInterop::class)
   fun `a native call returns the result of the called GLFW function`() {
     val result = glfwNativeCall { io.github.kotlinopenfoundation.glfw.cinterop.glfwGetVersionString()?.toKString() }

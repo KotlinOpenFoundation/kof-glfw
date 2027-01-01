@@ -9,7 +9,6 @@ import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwKey
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwKeyAction
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwMouseButton
-import io.github.kotlinopenfoundation.glfw.wrapper.glfwNativeCall
 import kotlinx.cinterop.*
 import kotlin.test.*
 
@@ -173,20 +172,13 @@ class GlfwWindowEventsTest {
     assertEquals(listOf(listOf("first.txt", "second.txt")), drops)
   }
 
-  private fun <T> GlfwEventSource<T>.record(): List<T> = mutableListOf<T>().also { events -> listen(events::add) }
-
-  /**
-   * Runs [invoke] with the native callback of [window], for events the Null platform does not send.
-   * GLFW returns the callback only when it is replaced, so it is removed and set again with [setCallback].
-   */
+  /** Runs [invoke] with the native callback of [window], for events the Null platform does not send. */
   private fun <C : CPointer<*>> Glfw.invokeCallback(
     window: GlfwWindow,
     setCallback: (CPointer<GLFWwindow>?, C?) -> C?,
     invoke: (callback: C, handle: CPointer<GLFWwindow>) -> Unit
   ) {
     val handle = window.handle.nativePointer
-    val callback = checkNotNull(setCallback(handle, null)) { "The window has no listener for the event" }
-    val _ = setCallback(handle, callback)
-    calls.run("test") { glfwNativeCall { invoke(callback, handle) } }
+    invokeCallback({ callback: C? -> setCallback(handle, callback) }) { callback -> invoke(callback, handle) }
   }
 }

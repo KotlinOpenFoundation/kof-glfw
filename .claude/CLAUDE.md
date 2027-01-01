@@ -52,7 +52,8 @@ GLFW is linked statically: the local `plugins/glfw-natives` plugin provides `lib
   - Calls restricted to the main thread go through `MainThreadCalls`,
     which checks the thread and defers destroying objects released in a callback until the call returns.
   - Events are `GlfwEventSource`s, which `CallbackEventSource` implements on top of a wrapper callback.
-    Tests invoke the native callback for events the Null platform does not send (`GlfwWindowEventsTest`).
+    Tests invoke the native callback for events the Null platform does not send (`invokeCallback` test fixture).
+  - `ConnectedMonitors` keeps one `GlfwMonitor` per connected monitor, as GLFW may reuse the handle of another one.
   - `GlfwWaylandTest` is skipped without a Wayland compositor, which CI does not have.
   - `GlfwContext` tracks the thread it is current on, so it can refuse calls GLFW does not check.
     Its tests use the platform of the test machine, as the Null platform needs OSMesa for contexts.
