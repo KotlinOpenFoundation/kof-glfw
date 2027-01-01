@@ -34,8 +34,15 @@ class GlfwWindowConfiguration internal constructor() {
    */
   var fullScreenMonitor: GlfwMonitor? = null
 
-  /** The refresh rate of the monitor of a full-screen window in Hz, or `null` for the highest one. */
+  /**
+   * The refresh rate of the monitor of a full-screen window in Hz, or `null` for the highest one.
+   * A negative one throws an [IllegalArgumentException].
+   */
   var refreshRate: Int? = null
+    set(value) {
+      requireValidRefreshRate(value)
+      field = value
+    }
 
   /** Whether the window gets the input focus when it is created. */
   var isFocused: Boolean = true
@@ -43,7 +50,11 @@ class GlfwWindowConfiguration internal constructor() {
   /** Whether the window gets the input focus when it is shown. */
   var focusesOnShow: Boolean = true
 
-  /** Whether a full-screen window is iconified when it loses the input focus. */
+  /**
+   * Whether a full-screen window is iconified when it loses the input focus.
+   * On X11 without a window manager supporting full screen (EWMH), losing it makes [Glfw.pollEvents] throw,
+   * as GLFW cannot iconify the window then.
+   */
   var iconifiesOnFocusLoss: Boolean = true
 
   /** Whether the window stays above other windows. */
@@ -121,4 +132,9 @@ class GlfwWindowConfiguration internal constructor() {
     glfwWindowHint(GlfwWindowHint.X11ClassName, x11ClassName)
     glfwWindowHint(GlfwWindowHint.X11InstanceName, x11InstanceName)
   }
+}
+
+/** GLFW accepts some negative refresh rates, depending on the function, and then selects an unexpected mode. */
+internal fun requireValidRefreshRate(refreshRate: Int?) {
+  require(refreshRate == null || refreshRate >= 0) { "The refresh rate must not be negative, got $refreshRate" }
 }

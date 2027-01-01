@@ -5,6 +5,7 @@ import io.github.kotlinopenfoundation.geometry.IntVector2
 import io.github.kotlinopenfoundation.glfw.cinterop.GLFW_DISCONNECTED
 import io.github.kotlinopenfoundation.glfw.cinterop.glfwSetMonitorCallback
 import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
+import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwPlatform
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.InvalidValueGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.glfwGetWindowMonitor
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwMonitorHandle
@@ -32,9 +33,9 @@ class GlfwFullScreenTest {
     assertEquals(FULL_SCREEN_SIZE, window.size)
   }
 
-  /** The Null platform has only one video mode. */
+  /** The Null platform has only one video mode, so this does not show that the closest one is selected. */
   @Test
-  fun `a window enters full screen with a requested video mode`() = withNullPlatformWindow { glfw, window ->
+  fun `a window enters full screen with an unsupported video mode`() = withNullPlatformWindow { glfw, window ->
     val monitor = glfw.monitors.single()
 
     window.enterFullScreen(monitor, IntVector2(1600, 900), refreshRate = 75)
@@ -79,8 +80,10 @@ class GlfwFullScreenTest {
   fun `an invalid video mode or size is refused`() = withNullPlatformWindow { glfw, window ->
     val monitor = glfw.monitors.single()
 
-    assertFailsWith<InvalidValueGlfwException> { window.enterFullScreen(monitor, IntVector2(0, 900)) }
-    assertFailsWith<InvalidValueGlfwException> { window.enterFullScreen(monitor, FULL_SCREEN_SIZE, refreshRate = -2) }
+    assertFailsWith<IllegalArgumentException> { window.enterFullScreen(monitor, IntVector2(0, 900)) }
+    assertFailsWith<IllegalArgumentException> { window.enterFullScreen(monitor, IntVector2(1600, -1)) }
+    assertFailsWith<IllegalArgumentException> { window.enterFullScreen(monitor, FULL_SCREEN_SIZE, refreshRate = -1) }
+    assertFailsWith<IllegalArgumentException> { glfw.createTestWindow { refreshRate = -1 } }
     assertFailsWith<InvalidValueGlfwException> { window.leaveFullScreen(Bounds(0, 0, 500, 0)) }
 
     assertNull(window.fullScreenMonitor)
@@ -118,6 +121,56 @@ class GlfwFullScreenTest {
       val frame = window.frameSize
       assertEquals(IntVector2(frame.left, frame.top), window.placement?.position)
     }
+
+  @Test
+  fun `a window listener gets the disconnected monitor of another window`() = withNullPlatformSession { glfw ->
+    val monitor = glfw.monitors.single()
+    val handle = monitor.handle.nativePointer
+    val (first, second) = List(2) { glfw.createTestWindow { fullScreenMonitor = monitor } }
+    var monitorInListener: GlfwMonitor? = null
+    first.placement?.moves?.listen { monitorInListener = second.fullScreenMonitor }
+
+    glfw.invokeCallback(::glfwSetMonitorCallback) { callback -> callback(handle, GLFW_DISCONNECTED) }
+
+    assertSame(monitor, monitorInListener)
+    assertNotSame(monitor, glfw.monitors.single())
+  }
+
+  /** As if a window listener entered full screen again and then closed the window. */
+  @Test
+  fun `a window closed before the disconnection leaves the monitor too`() = withNullPlatformWindow { glfw, window ->
+    val monitor = glfw.monitors.single()
+    val handle = monitor.handle.nativePointer
+    val windowHandle = window.handle
+    window.enterFullScreen(monitor)
+    var monitorAfterCallback: GlfwMonitorHandle? = monitor.handle
+
+    glfw.invokeCallback(::glfwSetMonitorCallback) { callback ->
+      window.close()
+      callback(handle, GLFW_DISCONNECTED)
+      monitorAfterCallback = glfwGetWindowMonitor(windowHandle)
+    }
+
+    assertNull(monitorAfterCallback)
+    assertEquals(emptySet(), glfw.existingWindows)
+  }
+
+  @Test
+  fun `a hidden window is shown in full screen`() = withNullPlatformSession { glfw ->
+    val window = glfw.createTestWindow { isVisible = false }
+
+    window.enterFullScreen(glfw.monitors.single())
+
+    assertTrue(window.isVisible)
+  }
+
+  @Test
+  fun `only macOS and Wayland do not show a hidden window in full screen themselves`() {
+    assertEquals(
+      setOf(GlfwPlatform.Cocoa, GlfwPlatform.Wayland),
+      GlfwPlatform.entries.filterNot { it.showsWindowInFullScreen }.toSet()
+    )
+  }
 
   /** GLFW destroys closed windows only after the callback, so they must not use the freed monitor either. */
   @Test

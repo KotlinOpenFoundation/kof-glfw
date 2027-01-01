@@ -45,6 +45,30 @@ class GlfwWaylandTest {
     assertNull(glfw.createTestWindow().placement)
   }
 
+  @Test
+  fun `monitors have no gamma`() = withWaylandSession { glfw ->
+    assertNull(glfw.monitors.first().gamma)
+  }
+
+  /** GLFW alone would never show it. */
+  @Test
+  fun `a hidden window appears in full screen with its first frame`() = withWaylandSession { glfw ->
+    val monitor = glfw.monitors.first()
+    val initialSize = IntVector2(320, 240)
+    val window = glfw.createWindow(initialSize, "kof-glfw test") { isVisible = false }
+
+    window.enterFullScreen(monitor)
+    window.context.makeCurrent()
+    window.refreshRequests.listen { window.context.swapBuffers() }
+    window.context.swapBuffers()
+    val start = TimeSource.Monotonic.markNow()
+    while (window.size == initialSize && start.elapsedNow() < 5.seconds) glfw.waitEvents(50.milliseconds)
+
+    // the exact size depends on the scale of the monitor
+    assertNotEquals(initialSize, window.size)
+    assertSame(monitor, window.fullScreenMonitor)
+  }
+
   @OptIn(ExperimentalForeignApi::class)
   private fun withWaylandSession(test: (Glfw) -> Unit) {
     if (getenv("WAYLAND_DISPLAY") == null) {

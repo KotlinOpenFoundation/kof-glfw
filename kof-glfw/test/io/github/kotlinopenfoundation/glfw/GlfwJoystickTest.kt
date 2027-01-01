@@ -72,6 +72,15 @@ class GlfwJoystickTest {
     )
   }
 
+  /** GLFW reads the bit of a hat after skipping one character, which is the end of the line here. */
+  @Test
+  fun `a gamepad mapping ending with an incomplete hat is refused`() = withNullPlatformSession { glfw ->
+    for (hat in listOf("h", "h0", "+h12", "h 0")) {
+      assertFailsWith<IllegalArgumentException> { glfw.updateGamepadMappings("$MAPPING\r\n${MAPPING}dpup:$hat\n") }
+    }
+    glfw.updateGamepadMappings("# dpup:h0\n${MAPPING}dpup:h0.1")
+  }
+
   @Test
   fun `joysticks cannot be used after the session was closed`() {
     val glfw = Glfw.initialize { platform = GlfwPlatform.Null }

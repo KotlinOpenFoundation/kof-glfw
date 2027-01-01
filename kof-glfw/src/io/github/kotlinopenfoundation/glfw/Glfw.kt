@@ -26,7 +26,11 @@ class Glfw private constructor() : AutoCloseable {
 
   internal val calls = MainThreadCalls()
 
-  internal val openWindows = mutableSetOf<GlfwWindow>()
+  /** The windows GLFW has not destroyed yet, including the ones closed in a listener that is still running. */
+  internal val existingWindows = mutableSetOf<GlfwWindow>()
+
+  internal val openWindows: Set<GlfwWindow>
+    get() = existingWindows.filterNotTo(mutableSetOf(), GlfwWindow::isClosed)
 
   private val openCursors = mutableSetOf<GlfwCursor>()
 
@@ -53,13 +57,17 @@ class Glfw private constructor() : AutoCloseable {
 
   internal val connectedMonitors = ConnectedMonitors(this, eventOwner)
 
-  /** The connected monitors, starting with the [primaryMonitor]. */
+  /**
+   * The connected monitors, starting with the [primaryMonitor].
+   * GLFW does not change their order if the user selects another primary monitor while the program is running,
+   * and on macOS neither if a new one is connected.
+   */
   val monitors: List<GlfwMonitor>
     get() = run("Glfw.monitors") { glfwGetMonitors().map(connectedMonitors::get) }
 
   /**
    * The monitor the user prefers, which usually has the task bar or menu bar, or `null` if none is connected.
-   * Wayland does not tell it, so it is any of the monitors there.
+   * Wayland does not tell it, so it is any of the monitors there. It is the first one of [monitors].
    */
   val primaryMonitor: GlfwMonitor?
     get() = run("Glfw.primaryMonitor") { glfwGetPrimaryMonitor()?.let(connectedMonitors::get) }
@@ -68,6 +76,12 @@ class Glfw private constructor() : AutoCloseable {
    * Monitors that were connected or disconnected.
    *
    * A window in full screen on a disconnected monitor has left the full screen already.
+   *
+   * The listeners run when GLFW has updated all monitors, so they can change the video mode of the others.
+   * While the application shows a native dialog, they run only with its next call.
+   *
+   * Setting the monitor callback with the wrapper stops these events.
+   * It also prevents the session from noticing disconnected monitors, so they must not be used anymore.
    */
   val monitorEvents: GlfwEventSource<GlfwMonitorEvent> get() = connectedMonitors.events
 
@@ -156,11 +170,17 @@ class Glfw private constructor() : AutoCloseable {
    *
    * @param mappings The lines of the mappings in the format of SDL, e.g. of its community database
    *   `gamecontrollerdb.txt`. Lines for other platforms and lines of 1024 or more characters are ignored.
-   * @throws IllegalArgumentException If [mappings] contains the character `\u0000`, at which GLFW would cut it off.
+   * @throws IllegalArgumentException If [mappings] contains the character `\u0000`, at which GLFW would cut it off,
+   *   or a line that ends with an incomplete hat, such as `h0` instead of `h0.1`, where GLFW would read beyond it.
    * @throws InvalidValueGlfwException If a line is invalid. The valid ones are used nevertheless.
    */
   fun updateGamepadMappings(mappings: String) {
     requireNoTerminator(mappings, "gamepad mappings")
+    mappings.lineSequence().forEachIndexed { index, line ->
+      require(!line.matches(MAPPING_WITH_INCOMPLETE_HAT)) {
+        "Line ${index + 1} of the gamepad mappings ends with an incomplete hat: $line"
+      }
+    }
     run("Glfw.updateGamepadMappings") { glfwUpdateGamepadMappings(mappings) }
   }
 
@@ -194,13 +214,14 @@ class Glfw private constructor() : AutoCloseable {
    * @return The cursor, or `null` if the system has no cursor of this shape.
    * @throws PlatformErrorGlfwException If a platform-specific error occurred.
    */
-  fun createStandardCursorOrNull(shape: GlfwStandardCursorShape): GlfwCursor? = try {
+  fun createStandardCursorOrNull(shape: GlfwStandardCursorShape): GlfwCursor? =
     createOwned("Glfw.createStandardCursorOrNull") {
-      GlfwCursor(this, glfwCreateStandardCursor(shape)).also { openCursors += it }
+      try {
+        GlfwCursor(this, glfwCreateStandardCursor(shape)).also { openCursors += it }
+      } catch (expected: CursorUnavailableGlfwException) {
+        null
+      }
     }
-  } catch (expected: CursorUnavailableGlfwException) {
-    null
-  }
 
   /**
    * Creates a window with an OpenGL or OpenGL ES context, which is not made current.
@@ -275,17 +296,17 @@ class Glfw private constructor() : AutoCloseable {
       glfwDefaultWindowHints()
       configuration.applyHints()
       applyContextHints()
-      create(configuration.fullScreenMonitor?.fullScreenHandle(operation)).also { openWindows += it }
+      create(configuration.fullScreenMonitor?.fullScreenHandle(operation)).also { existingWindows += it }
     }
   }
 
-  private fun <T : AutoCloseable> createOwned(operation: String, create: () -> T): T {
+  private fun <T : AutoCloseable?> createOwned(operation: String, create: () -> T): T {
     var created: T? = null
     try {
       return run(operation) { create().also { created = it } }
     } catch (failure: Throwable) {
       // destroying what was closed in a listener can fail although this was created, which nobody could close then
-      created?.let { runCatching(it::close).onFailure(failure::addSuppressed) }
+      created?.let { runCatching { it.close() }.onFailure(failure::addSuppressed) }
       throw failure
     }
   }
@@ -345,8 +366,8 @@ class Glfw private constructor() : AutoCloseable {
     openWindows.forEach { it.checkContextNotCurrentElsewhere("Glfw.close") }
 
     isClosed = true
-    openWindows.forEach(GlfwWindow::markClosed)
-    openWindows.clear()
+    existingWindows.forEach(GlfwWindow::markClosed)
+    existingWindows.clear()
     openCursors.forEach(GlfwCursor::markClosed)
     openCursors.clear()
     connectedMonitors.clear()
@@ -354,7 +375,7 @@ class Glfw private constructor() : AutoCloseable {
   }
 
   internal fun forget(window: GlfwWindow) {
-    openWindows -= window
+    existingWindows -= window
   }
 
   internal fun forget(cursor: GlfwCursor) {
@@ -374,6 +395,9 @@ class Glfw private constructor() : AutoCloseable {
 
     /** What GLFW returns as the scancode of a key that the platform or the keyboard does not have. */
     private const val MISSING_KEY_SCANCODE = -1
+
+    /** GLFW ignores lines starting with another character. */
+    private val MAPPING_WITH_INCOMPLETE_HAT = Regex("[0-9a-fA-F].*:[+-]?h[\\s+0-9-]*")
 
     /**
      * Initializes GLFW on the calling thread, which must be the main thread of the process on macOS.

@@ -4,6 +4,7 @@ import io.github.kotlinopenfoundation.glfw.wrapper.*
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwConnectionEvent
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.Joystick
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.JoystickButtonState
+import io.github.kotlinopenfoundation.glfw.wrapper.exception.PlatformErrorGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwGamepadState
 import io.github.kotlinopenfoundation.glfw.wrapper.types.JoystickHatState
 
@@ -15,6 +16,9 @@ import io.github.kotlinopenfoundation.glfw.wrapper.types.JoystickHatState
  *
  * It can be used only on the thread that initialized GLFW, and only until the session is closed.
  * Violations throw an [IllegalStateException].
+ *
+ * The first use of any joystick looks for the connected devices, which throws a [PlatformErrorGlfwException]
+ * if one of them cannot be read. The other devices can be used nevertheless afterwards.
  *
  * @param id The number of the slot. It can be used on any thread.
  */
@@ -35,7 +39,12 @@ class GlfwJoystick internal constructor(private val session: Glfw, val id: Joyst
   val guid: String?
     get() = run("GlfwJoystick.guid", ::glfwGetJoystickGUID)
 
-  /** The current state of all axes, buttons and hats in the order of the device, or `null` if none is connected. */
+  /**
+   * The current state of all axes, buttons and hats in the order of the device, or `null` if none is connected.
+   *
+   * They are read one after another, and a list can be empty if the device could not be read for a moment.
+   * For devices with a known layout, prefer [gamepadState], which reads all at once.
+   */
   val state: GlfwJoystickState?
     get() = run("GlfwJoystick.state") { joystick ->
       val state = GlfwJoystickState(

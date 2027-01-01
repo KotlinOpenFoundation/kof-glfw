@@ -38,6 +38,20 @@ class GlfwErrorHandlingTest {
     assertNull(glfwGetError())
   }
 
+  /** The system can invoke callbacks without a call, e.g. while the application shows a native dialog. */
+  @Test
+  fun `a call in a callback does not throw the failure of an earlier callback`() {
+    captureCallbackFailure { throw NoSuchElementException("earlier callback") }
+    var wasCallSuccessful = false
+    captureCallbackFailure {
+      glfwGetVersionString()
+      wasCallSuccessful = true
+    }
+
+    assertFailsWith<NoSuchElementException> { glfwGetVersionString() }
+    assertTrue(wasCallSuccessful)
+  }
+
   @Test
   fun `a discarded error is not thrown by the call in progress`() {
     glfwCall {

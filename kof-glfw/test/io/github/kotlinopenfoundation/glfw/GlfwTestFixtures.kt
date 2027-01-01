@@ -36,10 +36,15 @@ internal fun <T> GlfwEventSource<T>.record(): List<T> =
  * GLFW returns the callback only when it is replaced, so it is removed and set again with [setCallback].
  */
 @OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class)
-internal fun <C : CPointer<*>> Glfw.invokeCallback(setCallback: (C?) -> C?, invoke: (callback: C) -> Unit) {
+internal fun <C : CPointer<*>> Glfw.invokeCallback(setCallback: (C?) -> C?, invoke: (callback: C) -> Unit) =
+  calls.run("test") { glfwNativeCall { invokeCallbackWithoutCall(setCallback, invoke) } }
+
+/** Like [invokeCallback], but like the system while the application shows a native dialog. */
+@OptIn(ExperimentalForeignApi::class)
+internal fun <C : CPointer<*>> invokeCallbackWithoutCall(setCallback: (C?) -> C?, invoke: (callback: C) -> Unit) {
   val callback = checkNotNull(setCallback(null)) { "The callback is not set, as there is no listener for the event" }
   val _ = setCallback(callback)
-  calls.run("test") { glfwNativeCall { invoke(callback) } }
+  invoke(callback)
 }
 
 /** Runs [block] on another thread and returns its result or failure. */

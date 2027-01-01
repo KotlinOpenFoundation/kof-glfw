@@ -5,7 +5,9 @@ import io.github.kotlinopenfoundation.geometry.FloatVector2
 import io.github.kotlinopenfoundation.geometry.IntVector2
 import io.github.kotlinopenfoundation.glfw.cinterop.GLFW_CONNECTED
 import io.github.kotlinopenfoundation.glfw.cinterop.GLFW_DISCONNECTED
+import io.github.kotlinopenfoundation.glfw.cinterop.GLFWwindowrefreshfun
 import io.github.kotlinopenfoundation.glfw.cinterop.glfwSetMonitorCallback
+import io.github.kotlinopenfoundation.glfw.cinterop.glfwSetWindowRefreshCallback
 import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwConnectionEvent
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwPlatform
@@ -64,6 +66,64 @@ class GlfwMonitorTest {
 
     assertEquals(listOf(GlfwMonitorEvent(monitor, GlfwConnectionEvent.Disconnected)), events)
     assertEquals(MONITOR_NAME, nameInListener)
+  }
+
+  /** GLFW may be going through its monitors during the callback, and would do it again if the video mode changed. */
+  @Test
+  fun `a monitor is sent after the call and is invalid before`() = withMonitor { glfw, monitor ->
+    val events = glfw.monitorEvents.record()
+    val handle = monitor.handle.nativePointer
+    var eventsDuringCall: List<GlfwMonitorEvent>? = null
+    var wasConnectedDuringCall = true
+
+    glfw.invokeCallback(::glfwSetMonitorCallback) { callback ->
+      callback(handle, GLFW_DISCONNECTED)
+      eventsDuringCall = events.toList()
+      wasConnectedDuringCall = monitor.isConnected
+    }
+
+    assertEquals(emptyList(), eventsDuringCall)
+    assertFalse(wasConnectedDuringCall)
+    assertEquals(1, events.size)
+  }
+
+  @Test
+  fun `a monitor disconnected during a native dialog is sent with the next call`() =
+    withMonitor { glfw, monitor ->
+      val window = glfw.createTestWindow { fullScreenMonitor = monitor }
+      val handle = monitor.handle.nativePointer
+      val events = glfw.monitorEvents.record()
+      glfw.monitorEvents.listen { window.close() }
+
+      invokeCallbackWithoutCall(::glfwSetMonitorCallback) { callback -> callback(handle, GLFW_DISCONNECTED) }
+
+      assertFalse(monitor.isConnected)
+      assertEquals(emptyList(), events)
+      glfw.pollEvents()
+      assertEquals(1, events.size)
+      assertTrue(window.isClosed)
+    }
+
+  /** As if both events were sent while the application shows a native dialog. */
+  @Test
+  fun `the failure of an earlier listener does not prevent a monitor event`() = withNullPlatformSession { glfw ->
+    val window = glfw.createTestWindow()
+    val windowHandle = window.handle.nativePointer
+    val monitorHandle = glfw.untrackedMonitorHandle()
+    val events = mutableListOf<GlfwMonitorEvent>()
+    glfw.monitorEvents.listen { event ->
+      window.title = "changed by the monitor listener"
+      events += event
+    }
+    window.refreshRequests.listen { throw NoSuchElementException("listener") }
+
+    invokeCallbackWithoutCall(
+      { callback: GLFWwindowrefreshfun? -> glfwSetWindowRefreshCallback(windowHandle, callback) }
+    ) { callback -> callback(windowHandle) }
+    invokeCallbackWithoutCall(::glfwSetMonitorCallback) { callback -> callback(monitorHandle, GLFW_DISCONNECTED) }
+
+    assertFailsWith<NoSuchElementException> { glfw.pollEvents() }
+    assertEquals(listOf(GlfwConnectionEvent.Disconnected), events.map { it.connection })
   }
 
   @Test

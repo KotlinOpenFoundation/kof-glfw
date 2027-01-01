@@ -42,7 +42,7 @@ class GlfwCursorTest {
     }
   }
 
-  /** Uses the platform of the test machine, as only X11 lacks some of them, depending on its theme. */
+  /** Uses the platform of the test machine, as the Null platform has all of them. */
   @Test
   fun `standard cursors the system does not have cause no failure`(): Unit = Glfw.initialize().use { glfw ->
     for (shape in GlfwStandardCursorShape.entries) {
@@ -100,11 +100,13 @@ class GlfwCursorTest {
   fun `closing the session closes its cursors`() {
     val glfw = Glfw.initialize { platform = GlfwPlatform.Null }
     val cursor = glfw.createCursor(IMAGE, IntVector2(0, 0))
+    val standardCursor = glfw.createStandardCursorOrNull(GlfwStandardCursorShape.Arrow)
 
     glfw.close()
     cursor.close()
 
     assertTrue(cursor.isClosed)
+    assertEquals(true, standardCursor?.isClosed)
     assertFailsWith<IllegalStateException> { glfw.createCursor(IMAGE, IntVector2(0, 0)) }
     assertFailsWith<IllegalStateException> { glfw.createStandardCursorOrNull(GlfwStandardCursorShape.Arrow) }
   }

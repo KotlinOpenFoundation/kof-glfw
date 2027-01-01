@@ -36,12 +36,19 @@ internal fun runOpenGLSample() = Glfw.initialize().use { glfw ->
   window.refreshRequests.listen { renderFrame() }
 
   val fullScreenSwitch = FullScreenSwitch(glfw, window)
+  var isSwitchRequested = false
   window.keyEvents.listen { event ->
-    if (event.key == GlfwKey.F11 && event.action == GlfwKeyAction.Press) fullScreenSwitch.toggle()
+    if (event.key == GlfwKey.F11 && event.action == GlfwKeyAction.Press) isSwitchRequested = true
   }
 
   while (!window.shouldClose) {
     renderFrame()
     glfw.pollEvents()
+
+    // not in the listener, as macOS processes the next key press while switching
+    if (isSwitchRequested) {
+      isSwitchRequested = false
+      fullScreenSwitch.toggle()
+    }
   }
 }

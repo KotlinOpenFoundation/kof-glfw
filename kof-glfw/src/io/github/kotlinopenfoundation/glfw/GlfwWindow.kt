@@ -9,6 +9,7 @@ import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwCursorMode
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwKey
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwKeyAction
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwMouseButton
+import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwPlatform
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.*
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwImage
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwMonitorHandle
@@ -385,11 +386,15 @@ sealed class GlfwWindow(
    * The mode can change nevertheless if the window was created without a color depth or with another one,
    * see [GlfwFramebufferConfiguration].
    *
+   * On macOS, entering and leaving full screen process the pending events, also in a listener.
+   *
    * @throws PlatformErrorGlfwException If a platform-specific error occurred.
+   *   The window can be in full screen nevertheless, see [fullScreenMonitor].
    */
-  fun enterFullScreen(monitor: GlfwMonitor) {
-    val mode = monitor.videoMode
-    enterFullScreen(monitor, IntVector2(mode.width, mode.height), mode.refreshRate)
+  fun enterFullScreen(monitor: GlfwMonitor) = enterFullScreen(monitor) { monitorHandle ->
+    val mode = glfwGetVideoMode(monitorHandle)
+    val size = IntVector2(mode.width, mode.height)
+    glfwSetWindowMonitor(openHandle, monitorHandle, IntVector2(0, 0), size, mode.refreshRate)
   }
 
   /**
@@ -401,13 +406,34 @@ sealed class GlfwWindow(
    *
    * @param size The size of the video mode in screen coordinates.
    * @param refreshRate The refresh rate of the video mode in Hz, or `null` for the highest one.
-   * @throws InvalidValueGlfwException If [size] or [refreshRate] is invalid.
-   * @throws PlatformErrorGlfwException If a platform-specific error occurred.
+   * @throws IllegalArgumentException If [size] is not positive or [refreshRate] is negative.
+   * @throws PlatformErrorGlfwException If a platform-specific error occurred, e.g. because the mode could not be set.
+   *   The window can be in full screen nevertheless, see [fullScreenMonitor].
    */
-  fun enterFullScreen(monitor: GlfwMonitor, size: IntVector2, refreshRate: Int? = null) =
+  fun enterFullScreen(monitor: GlfwMonitor, size: IntVector2, refreshRate: Int? = null) {
+    require(size.x > 0 && size.y > 0) { "The size of the video mode must be positive, got $size" }
+    requireValidRefreshRate(refreshRate)
+    enterFullScreen(monitor) { monitorHandle ->
+      glfwSetWindowMonitor(openHandle, monitorHandle, IntVector2(0, 0), size, refreshRate)
+    }
+  }
+
+  @OptIn(GlfwNativeInterop::class)
+  private fun enterFullScreen(monitor: GlfwMonitor, setMonitor: (GlfwMonitorHandle) -> Unit) =
     run("GlfwWindow.enterFullScreen") {
       val monitorHandle = monitor.fullScreenHandle("GlfwWindow.enterFullScreen")
-      glfwSetWindowMonitor(it, monitorHandle, pos = IntVector2(0, 0), size, refreshRate)
+      if (session.platform.showsWindowInFullScreen || isVisible) {
+        setMonitor(monitorHandle)
+        return@run
+      }
+
+      // one call, so that a listener failing while the window is shown does not keep it out of full screen
+      glfwNativeCall {
+        // before, as GLFW shows no window in full screen
+        glfwShowWindow(it)
+        // showing it processes events on Wayland, which can disconnect the monitor
+        setMonitor(monitor.fullScreenHandle("GlfwWindow.enterFullScreen"))
+      }
     }
 
   /**
@@ -434,7 +460,9 @@ sealed class GlfwWindow(
   internal fun leaveDisconnectedMonitor(handle: GlfwMonitorHandle) {
     if (glfwGetWindowMonitor(openHandle) != handle) return
 
-    glfwSetWindowMonitor(openHandle, monitor = null, IntVector2(0, 0), glfwGetWindowSize(openHandle))
+    // an iconified window has no size on Windows, which GLFW refuses
+    val size = glfwGetWindowSize(openHandle).let { IntVector2(it.x.coerceAtLeast(1), it.y.coerceAtLeast(1)) }
+    glfwSetWindowMonitor(openHandle, monitor = null, IntVector2(0, 0), size)
     if (placement != null) {
       // where GLFW moves it too, so that the title bar is visible
       val frame = glfwGetWindowFrameSize(openHandle)
@@ -494,8 +522,10 @@ sealed class GlfwWindow(
     checkContextNotCurrentElsewhere("GlfwWindow.close")
 
     markClosed()
-    session.forget(this)
-    session.calls.release("GlfwWindow.close") { glfwDestroyWindow(openHandle) }
+    session.calls.release("GlfwWindow.close") {
+      session.forget(this)
+      glfwDestroyWindow(openHandle)
+    }
   }
 
   /** The context for the rules of closing a window, or `null` if there is none. */
@@ -536,6 +566,10 @@ sealed class GlfwWindow(
     check(!isClosed) { "$operation was used after the window created as '$initialTitle' was closed" }
   }
 }
+
+/** Whether entering full screen shows a hidden window. GLFW has no query for it. */
+internal val GlfwPlatform.showsWindowInFullScreen: Boolean
+  get() = this != GlfwPlatform.Cocoa && this != GlfwPlatform.Wayland
 
 private val GlfwException.isUnsupportedFeature: Boolean
   get() = this is FeatureUnavailableGlfwException || this is FeatureNotImplementedGlfwException

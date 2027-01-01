@@ -18,7 +18,7 @@ This module replaces functions on handles by objects, and turns the rules into c
 8. A group of functions missing on a platform is one nullable object, so a single check covers all of them.
 9. Functions using Vulkan types are in a separate module.
 
-The wrapper needs no changes for this design.
+The wrapper needs no new functions for this design.
 
 ## Modules
 
@@ -172,14 +172,17 @@ class Glfw : AutoCloseable {
 - `Glfw.close()` closes all remaining windows and cursors and terminates GLFW.
   Closing anything twice has no effect.
 - A monitor becomes invalid when it is disconnected, before the listeners of `monitorEvents` run,
-  as GLFW guarantees only its name then.
+  as only its name is left then.
   The `name` is read once, so it is available also for a disconnected monitor.
 - GLFW may reuse the address of a disconnected monitor for another one,
   so the session keeps one `GlfwMonitor` per connected monitor and forgets it on disconnection.
   It sets the monitor callback from the beginning, as it must notice this also without listeners.
 - GLFW takes the windows of a disconnected monitor out of full screen before it reports the disconnection.
   A window listener can enter full screen again then, so the session checks the windows once more,
-  as they would use the monitor after GLFW freed it.
+  also the closed ones that are not destroyed yet, as they would use the monitor after GLFW freed it.
+- The listeners of `monitorEvents` are the only ones that run after the GLFW call instead of during it.
+  GLFW goes through its monitors during the call, and changing a video mode can make Windows send another change.
+  GLFW would then report and free monitors twice.
 - There are two exceptions to decision 2.
   `GlfwWindow.shouldClose` is `true` for a closed window,
   so a render loop ends normally if a listener closed the window.
@@ -262,7 +265,6 @@ val window = glfw.createWindow(
 ) {
   isResizable = false
   isVisible = false
-  fullScreenMonitor = glfw.primaryMonitor
 }
 ```
 
@@ -309,6 +311,8 @@ X11 applies changes with a delay, so remembered values could be wrong.
 - `leaveFullScreen(bounds)` needs the new bounds of the window.
   Remembering the ones before would be wrong if the window was created in full screen,
   and there is no position to remember on Wayland.
+- macOS and Wayland do not show a hidden window that enters full screen, and GLFW ignores showing it then.
+  So the window is shown before.
 
 ## Events
 
@@ -341,7 +345,7 @@ interface GlfwEventSource<out T> {
   The listeners after it get the new event first and the outdated one last, so they should read the current state.
   Delaying the new event instead would break the promise that listeners run before the GLFW call returns.
 - A listener added or removed during an event takes effect from the next event.
-- The GLFW callback is set with the first listener.
+- The GLFW callback is set with the first listener, except the one for monitors.
   This matters for joysticks, as setting their callback initializes the joystick support of GLFW.
 - GLFW has one callback per window and event.
   Setting it with the wrapper on a window of this module replaces all listeners of that event,
@@ -361,6 +365,9 @@ interface GlfwEventSource<out T> {
   so there the names are `null` until `keyName` is called while a window has the input focus.
 - `var cursor: GlfwCursor?` returns `null` after the cursor was closed,
   as GLFW then switches back to the default cursor.
+- Closing a cursor on Wayland while no mouse is connected can leave GLFW 3.4 with a pointer to freed memory,
+  which it uses when a mouse is connected again.
+  Never destroying cursors there would avoid this, but leak memory in every program, so it is not prevented.
 - The hot spot of `createCursor` must be in the image, as another one ends the process on X11.
 - `GlfwJoystick` stands for one of the 16 slots, not for a device, so it never becomes invalid.
   Its state is `null` if no device is connected.
@@ -438,6 +445,8 @@ They are what the Vulkan module and the native access functions use.
   so the tests of missing ones use the platform of the test machine.
 - The Null platform has a monitor but no joysticks, and sends no connection events.
   Tests call the native callback for them, while the state of a connected joystick is not tested.
+- Neither the Null platform nor CI has a monitor with several video modes or one that is switched off,
+  so selecting a mode and the checks for missing ones are not tested.
 - Each sample is a program that CI compiles.
   Its code is in the module `kof-glfw-samples`,
   as Kotlin Toolchain needs a separate application module for each operating system.

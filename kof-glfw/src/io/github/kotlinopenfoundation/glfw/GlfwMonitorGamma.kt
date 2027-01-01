@@ -13,10 +13,17 @@ import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwGammaRamp
  *
  * It is applied in addition to the gamma correction of the hardware, so a linear ramp is usually the right one.
  * Closing the session restores the original ramp, unless the monitor was disconnected before.
+ *
+ * Windows may refuse to read or change the ramp, e.g. for some drivers, which GLFW does not report.
  */
 class GlfwMonitorGamma internal constructor(private val monitor: GlfwMonitor) {
 
-  /** The current gamma ramp, or `null` if the monitor has none although the platform supports it. */
+  /**
+   * The current gamma ramp, or `null` if the monitor has none although the platform supports it.
+   *
+   * @throws PlatformErrorGlfwException If a platform-specific error occurred,
+   *   e.g. because an X11 server does not support gamma ramps.
+   */
   val ramp: GlfwGammaRamp?
     get() = monitor.run("GlfwMonitorGamma.ramp", ::glfwGetGammaRamp)
 

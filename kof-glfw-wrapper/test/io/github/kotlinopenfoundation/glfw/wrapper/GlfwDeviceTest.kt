@@ -10,6 +10,7 @@ import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwGamepadButton
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwGamepadButtonState
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwStandardCursorShape
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.Joystick
+import io.github.kotlinopenfoundation.glfw.wrapper.exception.NoCurrentContextGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.NotInitializedGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwGammaRamp
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwImage
@@ -35,6 +36,18 @@ class GlfwDeviceTest {
     dispatchMonitorEvent(monitor.pointer, GLFW_DISCONNECTED)
 
     assertEquals(listOf(GlfwConnectionEvent.Disconnected), events)
+  }
+
+  @Test
+  fun `a monitor event does not hide another error of the call`() = withNullPlatform {
+    val monitor = primaryMonitor()
+
+    assertFailsWith<NoCurrentContextGlfwException> {
+      glfwCall {
+        io.github.kotlinopenfoundation.glfw.cinterop.glfwSwapInterval(1)
+        dispatchMonitorEvent(monitor.pointer, GLFW_DISCONNECTED)
+      }
+    }
   }
 
   @Test
