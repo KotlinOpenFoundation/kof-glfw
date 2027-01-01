@@ -1,0 +1,22 @@
+name: 'Cache Kotlin Toolchain'
+description: 'Cache Kotlin Toolchain and Kotlin/Native between workflow runs (use before the first kotlin command)'
+runs:
+  using: "composite"
+  steps:
+    # paths of other operating systems do not exist and are ignored
+    # not cached: extract.cache, as it is unpacked from download.cache,
+    # and the Maven dependencies with their metadata (caches), as a cached kof-vulkan snapshot would become stale
+    - name: Cache Kotlin Toolchain and Kotlin/Native
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.konan/dependencies
+          ~/.cache/JetBrains/Kotlin/cli
+          ~/.cache/JetBrains/Kotlin/download.cache
+          ~/Library/Caches/JetBrains/Kotlin/cli
+          ~/Library/Caches/JetBrains/Kotlin/download.cache
+          ~/AppData/Local/JetBrains/Kotlin/cli
+          ~/AppData/Local/JetBrains/Kotlin/download.cache
+        # the job, as the targets need different Kotlin/Native dependencies, and the files with the versions of
+        # Kotlin Toolchain and Kotlin; no restore-keys, as old versions would pile up
+        key: kotlin-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('kotlin', 'templates/published-library.module-template.yaml') }}

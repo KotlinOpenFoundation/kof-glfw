@@ -87,6 +87,9 @@ jobs:
       - name: Setup GitHub Packages
         uses: ./.github/actions/setup-github-packages
 
+      - name: Cache Kotlin Toolchain
+        uses: ./.github/actions/cache-kotlin-toolchain
+
       - name: Setup Linux
         if: runner.os == 'Linux'
         uses: ./.github/actions/setup-linux
@@ -249,6 +252,9 @@ jobs:
 
       - name: Setup GitHub Packages
         uses: ./.github/actions/setup-github-packages
+
+      - name: Cache Kotlin Toolchain
+        uses: ./.github/actions/cache-kotlin-toolchain
 
       - name: Setup Linux
         uses: ./.github/actions/setup-linux

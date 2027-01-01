@@ -152,6 +152,9 @@ Key conventions:
 
 GitHub Actions (`.github/workflows/build.yaml`)
 - One job per host platform (Windows, Linux x64, macOS), each building and testing it
+- The build jobs cache Kotlin Toolchain and Kotlin/Native with the `cache-kotlin-toolchain` action.
+  Maven dependencies are not cached, as `kof-vulkan` may be a snapshot;
+  the `publish` job uses no cache, so releases are built from fresh downloads
 - `code-quality` job: runs detekt and uploads its findings to GitHub code scanning
 - The Linux x64 job measures the line coverage with kcov (Kover only supports the JVM)
   and fails below `minimum_coverage` of `.github/scripts/measure-coverage.sh`;
