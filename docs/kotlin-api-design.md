@@ -302,15 +302,20 @@ X11 applies changes with a delay, so remembered values could be wrong.
 | settable attributes | `var isResizable`, `var isDecorated`, `var isFloating`, ... |
 | other attributes | `val isFocused`, `val isMaximized`, `val isHovered`, ... |
 | position | `val placement: GlfwWindowPlacement?`, see [Optional features](#optional-features) |
-| monitor | `val fullScreenMonitor`, `enterFullScreen(...)`, `leaveFullScreen(bounds)`, see below |
+| monitor | `val fullScreenMonitor`, `enterFullScreen(...)`, `leaveFullScreen(size, position)`, see below |
 | limits | `setSizeLimits(minimum, maximum)`, `setAspectRatio(numerator, denominator)`, `clearAspectRatio()` |
 | actions | `show()`, `hide()`, `focus()`, `iconify()`, `maximize()`, `restore()`, `requestAttention()`, `setIcon()` |
 
 - `enterFullScreen(monitor)` keeps the video mode of the monitor, which is what most programs want.
   `enterFullScreen(monitor, size, refreshRate)` changes it to the closest supported one.
-- `leaveFullScreen(bounds)` needs the new bounds of the window.
-  Remembering the ones before would be wrong if the window was created in full screen,
-  and there is no position to remember on Wayland.
+- Creating a window in full screen does the same: `fullScreenMonitor` alone keeps the video mode,
+  and `fullScreenVideoMode` requests another one.
+  GLFW would switch to the mode closest to the size of the window instead.
+- `leaveFullScreen(size, position)` needs the new size of the window.
+  Remembering the one before would be wrong if the window was created in full screen.
+  The position is optional, as Wayland has none:
+  without it, the window is centered on the monitor, so that its title bar is visible.
+  The corner would need the size of the title bar, which X11 tells only later.
 - macOS and Wayland do not show a hidden window that enters full screen, and GLFW ignores showing it then.
   So the window is shown before.
 

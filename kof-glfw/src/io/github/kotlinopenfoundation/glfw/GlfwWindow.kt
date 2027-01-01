@@ -1,6 +1,5 @@
 package io.github.kotlinopenfoundation.glfw
 
-import io.github.kotlinopenfoundation.geometry.Bounds
 import io.github.kotlinopenfoundation.geometry.DoubleVector2
 import io.github.kotlinopenfoundation.geometry.FloatVector2
 import io.github.kotlinopenfoundation.geometry.IntVector2
@@ -391,11 +390,7 @@ sealed class GlfwWindow(
    * @throws PlatformErrorGlfwException If a platform-specific error occurred.
    *   The window can be in full screen nevertheless, see [fullScreenMonitor].
    */
-  fun enterFullScreen(monitor: GlfwMonitor) = enterFullScreen(monitor) { monitorHandle ->
-    val mode = glfwGetVideoMode(monitorHandle)
-    val size = IntVector2(mode.width, mode.height)
-    glfwSetWindowMonitor(openHandle, monitorHandle, IntVector2(0, 0), size, mode.refreshRate)
-  }
+  fun enterFullScreen(monitor: GlfwMonitor) = enterFullScreen(monitor, ::currentVideoMode)
 
   /**
    * Makes the window full screen on [monitor], or changes the monitor or video mode of a full-screen window.
@@ -411,19 +406,16 @@ sealed class GlfwWindow(
    *   The window can be in full screen nevertheless, see [fullScreenMonitor].
    */
   fun enterFullScreen(monitor: GlfwMonitor, size: IntVector2, refreshRate: Int? = null) {
-    require(size.x > 0 && size.y > 0) { "The size of the video mode must be positive, got $size" }
-    requireValidRefreshRate(refreshRate)
-    enterFullScreen(monitor) { monitorHandle ->
-      glfwSetWindowMonitor(openHandle, monitorHandle, IntVector2(0, 0), size, refreshRate)
-    }
+    val videoMode = GlfwRequestedVideoMode(size, refreshRate)
+    enterFullScreen(monitor) { videoMode }
   }
 
   @OptIn(GlfwNativeInterop::class)
-  private fun enterFullScreen(monitor: GlfwMonitor, setMonitor: (GlfwMonitorHandle) -> Unit) =
+  private fun enterFullScreen(monitor: GlfwMonitor, selectVideoMode: (GlfwMonitorHandle) -> GlfwRequestedVideoMode) =
     run("GlfwWindow.enterFullScreen") {
       val monitorHandle = monitor.fullScreenHandle("GlfwWindow.enterFullScreen")
       if (session.platform.showsWindowInFullScreen || isVisible) {
-        setMonitor(monitorHandle)
+        setFullScreen(monitorHandle, selectVideoMode(monitorHandle))
         return@run
       }
 
@@ -432,23 +424,61 @@ sealed class GlfwWindow(
         // before, as GLFW shows no window in full screen
         glfwShowWindow(it)
         // showing it processes events on Wayland, which can disconnect the monitor
-        setMonitor(monitor.fullScreenHandle("GlfwWindow.enterFullScreen"))
+        val currentHandle = monitor.fullScreenHandle("GlfwWindow.enterFullScreen")
+        setFullScreen(currentHandle, selectVideoMode(currentHandle))
       }
     }
 
+  private fun setFullScreen(monitor: GlfwMonitorHandle, videoMode: GlfwRequestedVideoMode) =
+    glfwSetWindowMonitor(openHandle, monitor, IntVector2(0, 0), videoMode.size, videoMode.refreshRate)
+
   /**
-   * Moves the window from full screen to [bounds] on the desktop.
-   * If it is not in full screen, it is only moved and resized.
+   * Moves the window from full screen to the desktop.
+   * If it is not in full screen, it is only resized and moved to [position].
    *
-   * GLFW does not remember the bounds the window had before.
+   * GLFW does not remember the size and position the window had before.
+   * On X11, some window managers maximize a window that was created in full screen, instead of giving it [size].
    *
-   * @param bounds The bounds of the content area in screen coordinates; the position is ignored on Wayland.
-   * @throws InvalidValueGlfwException If the size is not positive.
+   * @param size The size of the content area in screen coordinates.
+   * @param position The position of the upper-left corner of the content area in screen coordinates.
+   *   If it is `null`, the window is centered on the monitor it leaves,
+   *   or stays where it is if it is not in full screen.
+   *   Ignored on Wayland, where applications cannot position their windows.
+   * @throws IllegalArgumentException If [size] is not positive.
    * @throws PlatformErrorGlfwException If a platform-specific error occurred.
+   *   The window can have left the full screen nevertheless, see [fullScreenMonitor].
    */
-  fun leaveFullScreen(bounds: Bounds) = run("GlfwWindow.leaveFullScreen") {
-    val position = IntVector2(bounds.x, bounds.y)
-    glfwSetWindowMonitor(it, monitor = null, position, IntVector2(bounds.width, bounds.height))
+  fun leaveFullScreen(size: IntVector2, position: IntVector2? = null) {
+    require(size.x > 0 && size.y > 0) { "The size of the window must be positive, got $size" }
+    run("GlfwWindow.leaveFullScreen") {
+      val monitor = fullScreenMonitor
+      when {
+        position != null -> glfwSetWindowMonitor(it, monitor = null, position, size)
+        monitor != null -> leaveToCenter(monitor, size)
+        else -> glfwSetWindowSize(it, size)
+      }
+    }
+  }
+
+  @OptIn(GlfwNativeInterop::class)
+  private fun leaveToCenter(monitor: GlfwMonitor, size: IntVector2) {
+    // one call, so that a listener failing while the window leaves the full screen does not keep it from being moved
+    glfwNativeCall {
+      glfwSetWindowMonitor(openHandle, monitor = null, IntVector2(0, 0), size)
+      // only now, as the monitor switched back to its video mode; macOS processes events, which can disconnect it
+      if (placement != null && monitor.isConnected) centerOn(monitor, size)
+    }
+  }
+
+  /** Centers the content area of [size], but keeps the title bar of a large window on the monitor, except on X11. */
+  private fun centerOn(monitor: GlfwMonitor, size: IntVector2) {
+    val corner = monitor.position
+    val mode = monitor.videoMode
+    // X11 knows the frame only later, and asking for it now fails with some window managers
+    val frame = if (session.platform == GlfwPlatform.X11) null else glfwGetWindowFrameSize(openHandle)
+    val left = ((mode.width - size.x) / 2).coerceAtLeast(frame?.left ?: 0)
+    val top = ((mode.height - size.y) / 2).coerceAtLeast(frame?.top ?: 0)
+    glfwSetWindowPos(openHandle, IntVector2(corner.x + left, corner.y + top))
   }
 
   /**

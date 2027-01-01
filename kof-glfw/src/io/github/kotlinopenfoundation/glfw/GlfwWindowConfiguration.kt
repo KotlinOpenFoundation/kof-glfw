@@ -24,10 +24,9 @@ class GlfwWindowConfiguration internal constructor() {
   /**
    * The monitor on which the window is in full screen, or `null` for a window on the desktop.
    *
-   * The monitor switches to the supported video mode closest to the color depth of the framebuffer,
-   * the size of the window and [refreshRate], in this order.
-   * To keep its current mode, use the size and refresh rate of [GlfwMonitor.videoMode].
-   * On Wayland, the mode never changes, and the window gets the size of the monitor.
+   * The window gets the size of the monitor, which keeps its current video mode unless [fullScreenVideoMode] is set.
+   * The mode can change nevertheless if the framebuffer has no color depth or another one,
+   * see [GlfwFramebufferConfiguration].
    *
    * The window is always visible, so [isVisible] has no effect, and neither have [isFocused] and [isMaximized].
    * [isDecorated] and [isFloating] apply after it left the full screen.
@@ -35,14 +34,13 @@ class GlfwWindowConfiguration internal constructor() {
   var fullScreenMonitor: GlfwMonitor? = null
 
   /**
-   * The refresh rate of the monitor of a full-screen window in Hz, or `null` for the highest one.
-   * A negative one throws an [IllegalArgumentException].
+   * The video mode to which [fullScreenMonitor] switches, or `null` to keep its current one.
+   *
+   * The monitor switches to the supported mode closest to the color depth of the framebuffer,
+   * the requested size and the requested refresh rate, in this order.
+   * On Wayland, the mode never changes.
    */
-  var refreshRate: Int? = null
-    set(value) {
-      requireValidRefreshRate(value)
-      field = value
-    }
+  var fullScreenVideoMode: GlfwRequestedVideoMode? = null
 
   /** Whether the window gets the input focus when it is created. */
   var isFocused: Boolean = true
@@ -111,7 +109,6 @@ class GlfwWindowConfiguration internal constructor() {
   internal fun applyHints() {
     glfwWindowHint(GlfwWindowHint.Resizable, isResizable)
     glfwWindowHint(GlfwWindowHint.Visible, isVisible)
-    glfwWindowHint(GlfwWindowHint.RefreshRate, refreshRate)
     glfwWindowHint(GlfwWindowHint.Decorated, isDecorated)
     glfwWindowHint(GlfwWindowHint.Focused, isFocused)
     glfwWindowHint(GlfwWindowHint.FocusOnShow, focusesOnShow)
@@ -134,7 +131,20 @@ class GlfwWindowConfiguration internal constructor() {
   }
 }
 
-/** GLFW accepts some negative refresh rates, depending on the function, and then selects an unexpected mode. */
-internal fun requireValidRefreshRate(refreshRate: Int?) {
-  require(refreshRate == null || refreshRate >= 0) { "The refresh rate must not be negative, got $refreshRate" }
+/**
+ * A video mode requested for a full-screen window, which gets the closest one its monitor supports.
+ *
+ * @param size The size in screen coordinates, which must be positive.
+ * @param refreshRate The refresh rate in Hz, which must not be negative, or `null` for the highest one.
+ * @throws IllegalArgumentException If [size] is not positive or [refreshRate] is negative.
+ */
+data class GlfwRequestedVideoMode(
+  val size: IntVector2,
+  val refreshRate: Int? = null
+) {
+  init {
+    require(size.x > 0 && size.y > 0) { "The size of the video mode must be positive, got $size" }
+    // GLFW accepts some negative ones, depending on the function, and then selects an unexpected mode
+    require(refreshRate == null || refreshRate >= 0) { "The refresh rate must not be negative, got $refreshRate" }
+  }
 }

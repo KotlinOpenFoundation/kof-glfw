@@ -1,12 +1,10 @@
 package io.github.kotlinopenfoundation.glfw
 
-import io.github.kotlinopenfoundation.geometry.Bounds
 import io.github.kotlinopenfoundation.geometry.IntVector2
 import io.github.kotlinopenfoundation.glfw.cinterop.GLFW_DISCONNECTED
 import io.github.kotlinopenfoundation.glfw.cinterop.glfwSetMonitorCallback
 import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwPlatform
-import io.github.kotlinopenfoundation.glfw.wrapper.exception.InvalidValueGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.glfwGetWindowMonitor
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwMonitorHandle
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -45,10 +43,10 @@ class GlfwFullScreenTest {
   }
 
   @Test
-  fun `a window leaves full screen to the given bounds`() = withNullPlatformWindow { glfw, window ->
+  fun `a window leaves full screen to the given size and position`() = withNullPlatformWindow { glfw, window ->
     window.enterFullScreen(glfw.monitors.single())
 
-    window.leaveFullScreen(Bounds(30, 40, 500, 400))
+    window.leaveFullScreen(IntVector2(500, 400), IntVector2(30, 40))
 
     assertNull(window.fullScreenMonitor)
     assertEquals(IntVector2(30, 40), window.placement?.position)
@@ -57,23 +55,113 @@ class GlfwFullScreenTest {
 
   @Test
   fun `leaving full screen moves and resizes a window on the desktop`() = withNullPlatformWindow { _, window ->
-    window.leaveFullScreen(Bounds(30, 40, 500, 400))
+    window.leaveFullScreen(IntVector2(500, 400), IntVector2(30, 40))
 
     assertEquals(IntVector2(30, 40), window.placement?.position)
     assertEquals(IntVector2(500, 400), window.size)
   }
 
   @Test
-  fun `a window can be created in full screen`() = withNullPlatformSession { glfw ->
+  fun `a window leaves full screen to the center of the monitor by default`() =
+    withNullPlatformWindow { glfw, window ->
+      window.enterFullScreen(glfw.monitors.single())
+
+      window.leaveFullScreen(IntVector2(500, 400))
+
+      assertNull(window.fullScreenMonitor)
+      assertEquals(IntVector2(500, 400), window.size)
+      assertEquals(IntVector2(710, 340), window.placement?.position)
+    }
+
+  @Test
+  fun `the title bar of a window larger than the monitor stays on it`() = withNullPlatformWindow { glfw, window ->
+    window.enterFullScreen(glfw.monitors.single())
+
+    window.leaveFullScreen(IntVector2(2000, 1200))
+
+    val frame = window.frameSize
+    assertTrue(frame.top > 0)
+    assertEquals(IntVector2(frame.left, frame.top), window.placement?.position)
+  }
+
+  @Test
+  fun `a failing listener does not keep a window from moving out of full screen`() =
+    withNullPlatformWindow { glfw, window ->
+      window.enterFullScreen(glfw.monitors.single())
+      window.sizeChanges.listen { error("expected") }
+
+      assertFailsWith<IllegalStateException> { window.leaveFullScreen(IntVector2(500, 400)) }
+
+      assertNull(window.fullScreenMonitor)
+      assertEquals(IntVector2(710, 340), window.placement?.position)
+    }
+
+  /** As if macOS reported the disconnection while the window leaves the full screen. */
+  @Test
+  fun `a window leaves full screen while its monitor is disconnected`() = withNullPlatformWindow { glfw, window ->
+    val monitor = glfw.monitors.single()
+    val handle = monitor.handle.nativePointer
+    window.enterFullScreen(monitor)
+    window.sizeChanges.listen {
+      glfw.invokeCallback(::glfwSetMonitorCallback) { callback -> callback(handle, GLFW_DISCONNECTED) }
+    }
+
+    window.leaveFullScreen(IntVector2(500, 400))
+
+    assertFalse(monitor.isConnected)
+    assertNull(window.fullScreenMonitor)
+    assertEquals(IntVector2(500, 400), window.size)
+  }
+
+  @Test
+  fun `a window on the desktop keeps its position by default`() = withNullPlatformWindow { _, window ->
+    window.placement?.position = IntVector2(30, 40)
+
+    window.leaveFullScreen(IntVector2(500, 400))
+
+    assertEquals(IntVector2(30, 40), window.placement?.position)
+    assertEquals(IntVector2(500, 400), window.size)
+  }
+
+  @Test
+  fun `a window is created in full screen in the current video mode`() = withNullPlatformSession { glfw ->
+    val monitor = glfw.monitors.single()
+
+    val window = glfw.createTestWindow { fullScreenMonitor = monitor }
+
+    assertSame(monitor, window.fullScreenMonitor)
+    assertEquals(FULL_SCREEN_SIZE, window.size)
+  }
+
+  /** The Null platform has only one video mode, so this does not show that the closest one is selected. */
+  @Test
+  fun `a window is created in full screen with an unsupported video mode`() = withNullPlatformSession { glfw ->
     val monitor = glfw.monitors.single()
 
     val window = glfw.createTestWindow {
       fullScreenMonitor = monitor
-      refreshRate = monitor.videoMode.refreshRate
+      fullScreenVideoMode = GlfwRequestedVideoMode(IntVector2(1600, 900), refreshRate = 75)
     }
 
     assertSame(monitor, window.fullScreenMonitor)
     assertEquals(FULL_SCREEN_SIZE, window.size)
+  }
+
+  @Test
+  fun `a video mode without a monitor has no effect`() = withNullPlatformSession { glfw ->
+    val window = glfw.createTestWindow { fullScreenVideoMode = GlfwRequestedVideoMode(IntVector2(1600, 900)) }
+
+    assertNull(window.fullScreenMonitor)
+    assertEquals(IntVector2(320, 240), window.size)
+  }
+
+  @Test
+  fun `the current video mode is requested with its size and refresh rate`() = withNullPlatformSession { glfw ->
+    val monitor = glfw.monitors.single()
+
+    val videoMode = currentVideoMode(monitor.handle)
+
+    assertEquals(GlfwRequestedVideoMode(FULL_SCREEN_SIZE, monitor.videoMode.refreshRate), videoMode)
   }
 
   @Test
@@ -83,8 +171,10 @@ class GlfwFullScreenTest {
     assertFailsWith<IllegalArgumentException> { window.enterFullScreen(monitor, IntVector2(0, 900)) }
     assertFailsWith<IllegalArgumentException> { window.enterFullScreen(monitor, IntVector2(1600, -1)) }
     assertFailsWith<IllegalArgumentException> { window.enterFullScreen(monitor, FULL_SCREEN_SIZE, refreshRate = -1) }
-    assertFailsWith<IllegalArgumentException> { glfw.createTestWindow { refreshRate = -1 } }
-    assertFailsWith<InvalidValueGlfwException> { window.leaveFullScreen(Bounds(0, 0, 500, 0)) }
+    assertFailsWith<IllegalArgumentException> { GlfwRequestedVideoMode(IntVector2(0, 900)) }
+    assertFailsWith<IllegalArgumentException> { GlfwRequestedVideoMode(FULL_SCREEN_SIZE, refreshRate = -1) }
+    assertFailsWith<IllegalArgumentException> { window.leaveFullScreen(IntVector2(500, 0)) }
+    assertFailsWith<IllegalArgumentException> { window.leaveFullScreen(IntVector2(-1, 400)) }
 
     assertNull(window.fullScreenMonitor)
   }
@@ -194,7 +284,7 @@ class GlfwFullScreenTest {
     window.close()
 
     assertFailsWith<IllegalStateException> { window.enterFullScreen(glfw.monitors.single()) }
-    assertFailsWith<IllegalStateException> { window.leaveFullScreen(Bounds(0, 0, 500, 400)) }
+    assertFailsWith<IllegalStateException> { window.leaveFullScreen(IntVector2(500, 400)) }
     assertFailsWith<IllegalStateException> { window.fullScreenMonitor }
   }
 }

@@ -128,6 +128,12 @@ class GlfwMonitor internal constructor(
   }
 }
 
+/** Returns the request that keeps the current video mode of the monitor with [handle]. */
+internal fun currentVideoMode(handle: GlfwMonitorHandle): GlfwRequestedVideoMode {
+  val mode = glfwGetVideoMode(handle)
+  return GlfwRequestedVideoMode(IntVector2(mode.width, mode.height), mode.refreshRate)
+}
+
 /**
  * A monitor was connected or disconnected.
  *

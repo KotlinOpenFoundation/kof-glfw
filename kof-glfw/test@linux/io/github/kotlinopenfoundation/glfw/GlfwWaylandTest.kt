@@ -69,6 +69,34 @@ class GlfwWaylandTest {
     assertSame(monitor, window.fullScreenMonitor)
   }
 
+  @Test
+  fun `a window created in full screen gets another size than the configured one`() = withWaylandSession { glfw ->
+    val monitor = glfw.monitors.first()
+
+    val desktopSize = glfw.createTestWindow().size
+
+    val window = glfw.createTestWindow { fullScreenMonitor = monitor }
+
+    // the exact size depends on the scale of the monitor
+    assertNotEquals(desktopSize, window.size)
+    assertSame(monitor, window.fullScreenMonitor)
+  }
+
+  @Test
+  fun `a window leaves full screen with or without a position`() = withWaylandSession { glfw ->
+    val window = glfw.createTestWindow()
+    val desktopSize = IntVector2(500, 400)
+    val ignoredPosition = IntVector2(30, 40)
+
+    listOf(null, ignoredPosition).forEach { position ->
+      window.enterFullScreen(glfw.monitors.first())
+      window.leaveFullScreen(desktopSize, position)
+
+      assertNull(window.fullScreenMonitor)
+      assertEquals(desktopSize, window.size)
+    }
+  }
+
   @OptIn(ExperimentalForeignApi::class)
   private fun withWaylandSession(test: (Glfw) -> Unit) {
     if (getenv("WAYLAND_DISPLAY") == null) {

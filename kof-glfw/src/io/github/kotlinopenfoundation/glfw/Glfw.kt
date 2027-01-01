@@ -229,7 +229,8 @@ class Glfw private constructor() : AutoCloseable {
    * The window may differ from the configuration, as not all options are hard constraints.
    * On X11, it may take a moment to reach its requested state.
    *
-   * @param size The size of the content area in screen coordinates, or of the video mode of a full-screen window.
+   * @param size The size of the content area in screen coordinates.
+   *   A full-screen window has the size of the video mode instead, see [GlfwWindowConfiguration.fullScreenVideoMode].
    * @param title The title of the window.
    * @param context The configuration of the context.
    * @param configure Changes the defaults of the window.
@@ -252,10 +253,10 @@ class Glfw private constructor() : AutoCloseable {
     "Glfw.createWindow",
     configure,
     applyContextHints = context::applyHints
-  ) { monitor ->
+  ) { monitor, fullScreenSize ->
     val sharedHandle = context.sharedWith?.shareableHandle("Glfw.createWindow")
     GlfwContext.trackCreation {
-      GlfwContextWindow(this, glfwCreateWindow(size, title, monitor, sharedHandle), title)
+      GlfwContextWindow(this, glfwCreateWindow(fullScreenSize ?: size, title, monitor, sharedHandle), title)
     }
   }
 
@@ -265,7 +266,8 @@ class Glfw private constructor() : AutoCloseable {
    * The window may differ from the configuration, as not all options are hard constraints.
    * On X11, it may take a moment to reach its requested state.
    *
-   * @param size The size of the content area in screen coordinates, or of the video mode of a full-screen window.
+   * @param size The size of the content area in screen coordinates.
+   *   A full-screen window has the size of the video mode instead, see [GlfwWindowConfiguration.fullScreenVideoMode].
    * @param title The title of the window.
    * @param configure Changes the defaults of the window.
    * @throws IllegalStateException If [GlfwWindowConfiguration.fullScreenMonitor] is disconnected.
@@ -280,15 +282,15 @@ class Glfw private constructor() : AutoCloseable {
     "Glfw.createWindowWithoutContext",
     configure,
     applyContextHints = { glfwWindowHint(GlfwWindowHint.ClientApi, GlfwClientApi.NoApi) }
-  ) { monitor ->
-    GlfwContextlessWindow(this, glfwCreateWindow(size, title, monitor), title)
+  ) { monitor, fullScreenSize ->
+    GlfwContextlessWindow(this, glfwCreateWindow(fullScreenSize ?: size, title, monitor), title)
   }
 
   private fun <W : GlfwWindow> createWindow(
     operation: String,
     configure: GlfwWindowConfiguration.() -> Unit,
     applyContextHints: () -> Unit,
-    create: (fullScreenMonitor: GlfwMonitorHandle?) -> W
+    create: (fullScreenMonitor: GlfwMonitorHandle?, fullScreenSize: IntVector2?) -> W
   ): W {
     val configuration = GlfwWindowConfiguration().apply(configure)
     return createOwned(operation) {
@@ -296,7 +298,11 @@ class Glfw private constructor() : AutoCloseable {
       glfwDefaultWindowHints()
       configuration.applyHints()
       applyContextHints()
-      create(configuration.fullScreenMonitor?.fullScreenHandle(operation)).also { existingWindows += it }
+
+      val monitor = configuration.fullScreenMonitor?.fullScreenHandle(operation)
+      val videoMode = monitor?.let { configuration.fullScreenVideoMode ?: currentVideoMode(it) }
+      glfwWindowHint(GlfwWindowHint.RefreshRate, videoMode?.refreshRate)
+      create(monitor, videoMode?.size).also { existingWindows += it }
     }
   }
 
