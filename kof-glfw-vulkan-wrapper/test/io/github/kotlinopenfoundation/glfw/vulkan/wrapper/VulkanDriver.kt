@@ -5,7 +5,6 @@ import io.github.kotlinopenfoundation.glfw.wrapper.glfwGetRequiredInstanceExtens
 import io.github.kotlinopenfoundation.glfw.wrapper.glfwInit
 import io.github.kotlinopenfoundation.glfw.wrapper.glfwTerminate
 import io.github.kotlinopenfoundation.glfw.wrapper.glfwVulkanSupported
-import io.github.kotlinopenfoundation.vulkan.wrapper.VulkanNativeInterop
 import io.github.kotlinopenfoundation.vulkan.wrapper.constants.VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME
 import io.github.kotlinopenfoundation.vulkan.wrapper.enums.VulkanInstanceCreateFlags
 import io.github.kotlinopenfoundation.vulkan.wrapper.functions.vkCreateInstance
@@ -15,10 +14,8 @@ import io.github.kotlinopenfoundation.vulkan.wrapper.functions.vkGetPhysicalDevi
 import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanInstanceHandle
 import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanPhysicalDeviceHandle
 import io.github.kotlinopenfoundation.vulkan.wrapper.indices.VulkanQueueFamilyIndex
-import io.github.kotlinopenfoundation.vulkan.wrapper.loader.VulkanLoader
 import io.github.kotlinopenfoundation.vulkan.wrapper.structs.VulkanInstanceCreateInfo
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.reinterpret
 import platform.posix.getenv
 import kotlin.experimental.ExperimentalNativeApi
 
@@ -83,7 +80,7 @@ internal class VulkanDriver private constructor(val instance: VulkanInstanceHand
       }
     }
 
-    @OptIn(ExperimentalNativeApi::class)
+    @OptIn(ExperimentalNativeApi::class, GlfwNativeInterop::class)
     private fun createInstance(): VulkanInstanceHandle {
       // the loader hides drivers that do not fully conform to Vulkan, like MoltenVK on macOS, unless asked for them
       val needsPortabilityDrivers = Platform.osFamily == OsFamily.MACOSX
@@ -96,16 +93,7 @@ internal class VulkanDriver private constructor(val instance: VulkanInstanceHand
         enabledExtensionNames = glfwGetRequiredInstanceExtensions() + portabilityExtensions
       )
 
-      return vkCreateInstance(loaderOfGlfw(), createInfo)
-    }
-
-    /** `VulkanLoader.open()` would not find the loader that CI puts next to the test binaries on Windows. */
-    @OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class, VulkanNativeInterop::class)
-    private fun loaderOfGlfw(): VulkanLoader {
-      val getInstanceProcAddr = checkNotNull(glfwGetInstanceProcAddress(null, "vkGetInstanceProcAddr")) {
-        "vkGetInstanceProcAddr is not available"
-      }
-      return VulkanLoader(getInstanceProcAddr.reinterpret())
+      return vkCreateInstance(glfwGetVulkanLoader(), createInfo)
     }
   }
 }

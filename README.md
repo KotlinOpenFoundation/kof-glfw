@@ -147,18 +147,15 @@ import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.*
 import io.github.kotlinopenfoundation.glfw.wrapper.*
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwClientApi
 import io.github.kotlinopenfoundation.glfw.wrapper.hints.GlfwWindowHint
-import io.github.kotlinopenfoundation.vulkan.wrapper.VulkanNativeInterop
 import io.github.kotlinopenfoundation.vulkan.wrapper.functions.*
-import io.github.kotlinopenfoundation.vulkan.wrapper.loader.VulkanLoader
 import io.github.kotlinopenfoundation.vulkan.wrapper.structs.VulkanInstanceCreateInfo
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.reinterpret
 
+@OptIn(GlfwNativeInterop::class) // for glfwGetVulkanLoader
 fun main() {
   glfwInit()
   try {
     val createInfo = VulkanInstanceCreateInfo(enabledExtensionNames = glfwGetRequiredInstanceExtensions())
-    val instance = vkCreateInstance(loaderOfGlfw(), createInfo)
+    val instance = vkCreateInstance(glfwGetVulkanLoader(), createInfo)
 
     glfwWindowHint(GlfwWindowHint.ClientApi, GlfwClientApi.NoApi)
     val window = glfwCreateWindow(IntVector2(800, 600), "Hello Vulkan")
@@ -172,14 +169,6 @@ fun main() {
   } finally {
     glfwTerminate()
   }
-}
-
-@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class, VulkanNativeInterop::class)
-fun loaderOfGlfw(): VulkanLoader {
-  val getInstanceProcAddr = checkNotNull(glfwGetInstanceProcAddress(null, "vkGetInstanceProcAddr")) {
-    "vkGetInstanceProcAddr is not available"
-  }
-  return VulkanLoader(getInstanceProcAddr.reinterpret())
 }
 ```
 

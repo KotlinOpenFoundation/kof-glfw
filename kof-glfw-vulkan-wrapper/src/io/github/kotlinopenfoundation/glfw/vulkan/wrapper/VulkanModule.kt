@@ -16,11 +16,13 @@ import io.github.kotlinopenfoundation.glfw.wrapper.hints.GlfwWindowHint
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwWindowHandle
 import io.github.kotlinopenfoundation.vulkan.cinterop.*
 import io.github.kotlinopenfoundation.vulkan.wrapper.VulkanNativeInterop
+import io.github.kotlinopenfoundation.vulkan.wrapper.functions.vkCreateInstance
 import io.github.kotlinopenfoundation.vulkan.wrapper.functions.vkDestroySurfaceKHR
 import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanInstanceHandle
 import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanPhysicalDeviceHandle
 import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanSurfaceHandle
 import io.github.kotlinopenfoundation.vulkan.wrapper.indices.VulkanQueueFamilyIndex
+import io.github.kotlinopenfoundation.vulkan.wrapper.loader.VulkanLoader
 import kotlinx.cinterop.*
 
 // GLFW reference: https://www.glfw.org/docs/3.4/group__vulkan.html
@@ -81,6 +83,30 @@ fun glfwGetInstanceProcAddress(instance: VulkanInstanceHandle?, procName: String
   glfwNativeCall {
     io.github.kotlinopenfoundation.glfw.cinterop.glfwGetInstanceProcAddress(instance?.nativePointer, procName)
   }
+
+/**
+ * Returns the Vulkan loader that GLFW uses, for creating an instance with [vkCreateInstance].
+ *
+ * GLFW has no such function; this one wraps the `vkGetInstanceProcAddr` function
+ * returned by [glfwGetInstanceProcAddress].
+ * Unlike [VulkanLoader.open], it also finds a loader set with [glfwInitVulkanLoader].
+ *
+ * The loader and the instances created with it must not be used after the library is terminated,
+ * as GLFW may unload the Vulkan loader.
+ *
+ * This function may be called from any thread.
+ *
+ * @throws NotInitializedGlfwException If GLFW has not been initialized.
+ * @throws ApiUnavailableGlfwException If Vulkan is not available, see [glfwVulkanSupported].
+ */
+@GlfwNativeInterop
+@OptIn(ExperimentalForeignApi::class, VulkanNativeInterop::class)
+fun glfwGetVulkanLoader(): VulkanLoader {
+  val getInstanceProcAddr = checkNotNull(glfwGetInstanceProcAddress(null, "vkGetInstanceProcAddr")) {
+    "GLFW found a Vulkan loader, but returned no vkGetInstanceProcAddr"
+  }
+  return VulkanLoader(getInstanceProcAddr.reinterpret())
+}
 
 /**
  * Returns whether the specified queue family of the specified physical device supports presentation
