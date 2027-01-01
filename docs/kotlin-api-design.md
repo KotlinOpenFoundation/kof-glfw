@@ -1,6 +1,6 @@
 # Design of the Kotlin API (`kof-glfw`)
 
-Status: implemented up to step 2 of the [order of implementation](#order-of-implementation).
+Status: implemented up to step 3 of the [order of implementation](#order-of-implementation).
 
 `kof-glfw` is the third tier of the project: a Kotlin-first API on top of `kof-glfw-wrapper`.
 The wrapper keeps the functions and rules of GLFW, and leaves it to the application to follow the rules.
@@ -36,11 +36,13 @@ So `kof-glfw` exports the wrapper, as the wrapper does with its own dependencies
 ## Samples
 
 The samples show the intended use, and are the acceptance criteria of the design.
-They have not been compiled, as the API does not exist yet.
+The input and OpenGL samples exist as programs in `samples/`, which are more detailed than the code below.
+The Vulkan sample has not been compiled, as its API does not exist yet.
 
 ### Input
 
 ```kotlin
+@OptIn(ExperimentalUnicodeApi::class) // for appendCodePoint
 fun main() {
   Glfw.initialize().use { glfw ->
     val window = glfw.createWindow(IntVector2(800, 600), "Input")
@@ -49,14 +51,15 @@ fun main() {
     window.keyEvents.listen { event ->
       if (event.key == GlfwKey.Escape && event.action == GlfwKeyAction.Press) window.shouldClose = true
     }
-    window.textInput.listen { codePoint -> text.appendCodePoint(codePoint) } // function of the application
+    window.textInput.listen { codePoint -> text.appendCodePoint(codePoint.toInt().toCodePoint()) }
     window.fileDrops.listen { paths -> println("Dropped $paths") }
     window.closeRequests.listen {
       if (text.isNotEmpty()) window.shouldClose = false // keeps the window open
     }
 
-    // Wayland shows a window only after its first frame
+    // Wayland shows a window only after its first frame, and resizes it only with a new one
     window.context.makeCurrent()
+    window.refreshRequests.listen { window.context.swapBuffers() }
     window.context.swapBuffers()
 
     while (!window.shouldClose) glfw.waitEvents()
@@ -67,6 +70,7 @@ fun main() {
 ### OpenGL
 
 ```kotlin
+@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class) // for getProcAddress
 fun main() {
   Glfw.initialize().use { glfw ->
     val window = glfw.createWindow(
@@ -169,8 +173,10 @@ class Glfw : AutoCloseable {
   GLFW may reuse its address for another monitor, so the session keeps one `GlfwMonitor` per connected monitor
   and forgets it on disconnection.
   Its `name` is read once, so it is available also for a disconnected monitor.
-- `GlfwWindow.shouldClose` is the one exception to decision 2: it is `true` for a closed window,
+- There are two exceptions to decision 2.
+  `GlfwWindow.shouldClose` is `true` for a closed window,
   so a render loop ends normally if a listener closed the window.
+  `GlfwContext.detach()` has no effect after the window was closed, so it can be called in a `finally` block.
 
 ### Closing in a listener
 
@@ -186,7 +192,7 @@ So the rule cannot depend on `pollEvents` alone:
 
 The session recognizes a listener also if none of its own GLFW calls is in progress:
 the system sends events while the application shows a native dialog, or calls the wrapper directly.
-Then the next call of the session destroys the window, before doing anything else.
+Then the next call allowed only on the main thread destroys the window, before doing anything else.
 
 A callback set with the wrapper is recognized only by a call of the session being in progress.
 So it must not use this module while the application calls the wrapper directly.
@@ -267,6 +273,9 @@ class GlfwContextlessWindow : GlfwWindow()
   A profile or forward compatibility can be set only for OpenGL, where GLFW does not ignore them.
   It also contains the format of the framebuffer and the context to share objects with,
   as they have no meaning without a context.
+- The context to share objects with must be open and not current on another thread.
+  GLFW requires the latter only on Windows, but a program should not work on one platform by accident.
+  Both contexts need the same creation API, which GLFW checks itself.
 - The deprecated hints of the legacy accumulation and auxiliary buffers are available only in the wrapper.
 
 Window state is available as properties, which always ask GLFW:
@@ -350,7 +359,9 @@ the error callback (it runs on any thread, and errors are thrown anyway) and cus
   as window handling does not work on another one.
 - These work on every thread: `postEmptyEvent()`, `shouldClose` and `GlfwContext`.
 - Using a window on one thread while another one closes it is not synchronized.
-  The application has to stop its render thread first.
+  The application has to stop its render thread first, which must detach its context before it ends.
+  Otherwise the window and the session cannot be closed anymore:
+  GLFW forbids it while the context is current on another thread, and cannot tell that the thread has ended.
 
 ```kotlin
 class GlfwContext {
@@ -364,8 +375,14 @@ class GlfwContext {
 ```
 
 - The context remembers the thread it is current on.
-  `makeCurrent()` on another thread and `close()` of the window throw while it is current elsewhere,
+  `makeCurrent()` on another thread and `close()` of the window or session throw while it is current elsewhere,
   which GLFW forbids without checking it.
+- If making a context current fails, the previous one stays current or none is, depending on the platform.
+  So the context then asks GLFW which one is current, instead of assuming it.
+  The same applies to creating a window, as GLFW makes its context current for a moment.
+- `detach()` has no effect if the context is not current on the calling thread, as it must not detach another one.
+- A negative swap interval throws if the context has no extension for it, as it may end the process on X11.
+- `swapBuffers()` requires the context to be current, as GLFW does with EGL, e.g. on Wayland.
 - The swap interval, the extensions and the function addresses belong to the current context.
   Calling them on a context that is not current throws, instead of affecting another window.
 - This is unreliable for contexts made current with the wrapper, so applications should not mix both.
@@ -395,9 +412,12 @@ They are what the Vulkan module and the native access functions use.
 - The Null platform has window positions and gamma ramps, and CI runs Linux tests only on X11.
   So the behavior on Wayland is tested only by the function deriving the availability from the platform,
   and by `GlfwWaylandTest`, which is skipped unless CI gets a headless Wayland compositor.
+- The Null platform creates contexts only with OSMesa, so the tests of contexts use the platform of the test machine.
 - The Null platform has all keys and supports raw mouse motion,
   so the tests of missing ones use the platform of the test machine.
-- Each sample becomes a program that CI compiles.
+- Each sample is a program that CI compiles.
+  Its code is in the module `kof-glfw-samples`,
+  as Kotlin Toolchain needs a separate application module for each operating system.
 
 ## Order of implementation
 
@@ -410,7 +430,7 @@ Each step is one pull request with its tests:
 5. `glfw.vulkan` and `kof-glfw-vulkan` with the Vulkan sample.
 6. `kof-glfw-coroutines`.
 
-New modules must be added to `project.yaml`, `check-abi.sh`, `measure-coverage.sh`, the `setup-windows` action
+New library modules must be added to `project.yaml`, `check-abi.sh`, `measure-coverage.sh`, the `setup-windows` action
 and the Linux arm64 jobs of `build.yaml`.
 
 ## Open question

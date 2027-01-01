@@ -1,6 +1,5 @@
 package io.github.kotlinopenfoundation.glfw
 
-import io.github.kotlinopenfoundation.geometry.IntVector2
 import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
 import io.github.kotlinopenfoundation.glfw.wrapper.GlfwWindowAttribute
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwClientApi
@@ -49,7 +48,4 @@ class GlfwContextConfigurationTest {
   fun `a window created without a context has no client API`() = withNullPlatformWindow { _, window ->
     assertEquals(GlfwClientApi.NoApi, glfwGetWindowAttrib(window.handle, GlfwWindowAttribute.ClientApi))
   }
-
-  private fun Glfw.createHiddenWindow(context: GlfwContextConfiguration): GlfwContextWindow =
-    createWindow(IntVector2(320, 240), "kof-glfw context test", context) { isVisible = false }
 }

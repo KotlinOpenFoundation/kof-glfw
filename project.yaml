@@ -6,6 +6,10 @@ modules:
   - kof-glfw-wrapper
   - plugins/detekt
   - plugins/glfw-natives
+  - samples/kof-glfw-samples
+  - samples/kof-glfw-samples-linux
+  - samples/kof-glfw-samples-macos
+  - samples/kof-glfw-samples-windows
 
 plugins:
   - //plugins/detekt

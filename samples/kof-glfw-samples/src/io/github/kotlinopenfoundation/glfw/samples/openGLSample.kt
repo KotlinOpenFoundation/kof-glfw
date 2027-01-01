@@ -1,0 +1,40 @@
+package io.github.kotlinopenfoundation.glfw.samples
+
+import io.github.kotlinopenfoundation.geometry.IntVector2
+import io.github.kotlinopenfoundation.glfw.Glfw
+import io.github.kotlinopenfoundation.glfw.GlfwContextConfiguration
+import io.github.kotlinopenfoundation.glfw.GlfwContextVersion
+import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
+import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwOpenGLProfile
+import kotlinx.cinterop.ExperimentalForeignApi
+
+/** Draws a triangle, also while the user resizes the window. */
+@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class)
+internal fun runOpenGLSample() = Glfw.initialize().use { glfw ->
+  val window = glfw.createWindow(
+    IntVector2(800, 600),
+    "OpenGL",
+    GlfwContextConfiguration.OpenGL(
+      version = GlfwContextVersion(3, 3),
+      profile = GlfwOpenGLProfile.Core,
+      isForwardCompatible = true
+    )
+  )
+  val context = window.context
+  context.makeCurrent()
+  context.setSwapInterval(1)
+  val renderer = TriangleRenderer(context::getProcAddress)
+
+  fun renderFrame() {
+    renderer.render(window.framebufferSize)
+    context.swapBuffers()
+  }
+
+  // Windows and macOS block pollEvents() while the user resizes the window
+  window.refreshRequests.listen { renderFrame() }
+
+  while (!window.shouldClose) {
+    renderFrame()
+    glfw.pollEvents()
+  }
+}

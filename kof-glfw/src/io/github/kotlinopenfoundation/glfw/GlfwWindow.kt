@@ -25,8 +25,8 @@ import kotlin.concurrent.Volatile
  */
 sealed class GlfwWindow(
   private val session: Glfw,
-  private val openHandle: GlfwWindowHandle,
-  private val initialTitle: String
+  internal val openHandle: GlfwWindowHandle,
+  internal val initialTitle: String
 ) : AutoCloseable {
 
   /** Whether this window was closed, by itself or with its session. Can be used on any thread. */
@@ -390,23 +390,32 @@ sealed class GlfwWindow(
    *
    * A window closed in a listener counts as closed immediately and gets no more events.
    * It disappears when the call that caused the event returns,
-   * or with the next call of this module if the system sent the event without one.
+   * or with the next call allowed only on the main thread if the system sent the event without one.
    *
-   * The context of the window must not be current on another thread.
-   *
+   * @throws IllegalStateException If the context of the window is current on another thread,
+   *   or on one that ended without detaching it.
    * @throws PlatformErrorGlfwException If a platform-specific error occurred. The window is closed nevertheless.
    */
   final override fun close() {
     session.calls.checkMainThread("GlfwWindow.close")
     if (isClosed) return
+    checkContextNotCurrentElsewhere("GlfwWindow.close")
 
     markClosed()
     session.forget(this)
     session.calls.release("GlfwWindow.close") { glfwDestroyWindow(openHandle) }
   }
 
+  /** The context for the rules of closing a window, or `null` if there is none. */
+  internal abstract val contextOrNull: GlfwContext?
+
+  internal fun checkContextNotCurrentElsewhere(operation: String) {
+    contextOrNull?.checkNotCurrentElsewhere(operation)
+  }
+
   internal fun markClosed() {
     isClosed = true
+    contextOrNull?.forgetThread()
   }
 
   private fun <T> attribute(operation: String, attribute: GlfwWindowAttribute<T>): T =
@@ -431,7 +440,7 @@ sealed class GlfwWindow(
     nativeCall(openHandle)
   }
 
-  private fun checkOpen(operation: String) {
+  internal fun checkOpen(operation: String) {
     check(!isClosed) { "$operation was used after the window created as '$initialTitle' was closed" }
   }
 }
@@ -444,11 +453,23 @@ class GlfwContextWindow internal constructor(
   session: Glfw,
   handle: GlfwWindowHandle,
   title: String
-) : GlfwWindow(session, handle, title)
+) : GlfwWindow(session, handle, title) {
+
+  /**
+   * The context for drawing in this window, which has to be made current first.
+   * Can be used on any thread.
+   */
+  val context: GlfwContext = GlfwContext(this)
+
+  internal override val contextOrNull: GlfwContext get() = context
+}
 
 /** A window without a context, created by [Glfw.createWindowWithoutContext]. */
 class GlfwContextlessWindow internal constructor(
   session: Glfw,
   handle: GlfwWindowHandle,
   title: String
-) : GlfwWindow(session, handle, title)
+) : GlfwWindow(session, handle, title) {
+
+  internal override val contextOrNull: GlfwContext? get() = null
+}

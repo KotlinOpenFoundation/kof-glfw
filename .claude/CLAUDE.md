@@ -52,8 +52,15 @@ GLFW is linked statically: the local `plugins/glfw-natives` plugin provides `lib
   - Events are `GlfwEventSource`s, which `CallbackEventSource` implements on top of a wrapper callback.
     Tests invoke the native callback for events the Null platform does not send (`GlfwWindowEventsTest`).
   - `GlfwWaylandTest` is skipped without a Wayland compositor, which CI does not have.
+  - `GlfwContext` tracks the thread it is current on, so it can refuse calls GLFW does not check.
+    Its tests use the platform of the test machine, as the Null platform needs OSMesa for contexts.
+- **`samples/kof-glfw-samples`** — Code of the samples of `kof-glfw`, run with `./kotlin run -- <input|opengl>`.
+  - `samples/kof-glfw-samples-{windows,linux,macos}` only contain the `main` function,
+    as Kotlin Toolchain has a separate application type for each operating system.
+  - Not published, and neither part of the coverage nor of the ABI check.
 - **`plugins/detekt`** — Kotlin Toolchain plugin that registers the `detekt` check,
-  enabled for the library modules by the module template and for `plugins/glfw-natives` by its `module.yaml`.
+  enabled for the library modules and samples by their module templates,
+  and for `plugins/glfw-natives` by its `module.yaml`.
 - **`plugins/glfw-natives`** — Kotlin Toolchain plugin (`jvm/amper-plugin`) that provisions GLFW and generates the cinterop definition.
 
 ### Native Targets
@@ -117,6 +124,7 @@ Key conventions:
 ### Build Configuration
 
 - Shared settings of the library modules (Kotlin version, power assert, publishing, repositories): `templates/published-library.module-template.yaml`, applied by each `module.yaml`
+- Settings of the samples: `templates/sample.module-template.yaml`, whose Kotlin version must be the same
 - Version catalog: `libs.versions.toml` (referenced as `$libs.<alias>`)
 - Dependency on `kof-vulkan` with its GitHub Packages repository: `kof-glfw-vulkan-wrapper/module.yaml`.
   The repository needs credentials in `local.properties`: without this file, every `kotlin` command fails.

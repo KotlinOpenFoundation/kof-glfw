@@ -195,12 +195,20 @@ On Linux, the X11 and Wayland system libraries are loaded by GLFW at runtime.
 
 ## Samples
 
-- Minimal window creation (WIP)
-- Input and callbacks (TODO)
-- OpenGL rendering loop (TODO)
-- Vulkan surface creation (TODO)
+The samples in `samples/kof-glfw-samples` use the Kotlin-first API:
 
-Check the samples directory if provided, or see the basic usage section to start.
+- `input` prints the keys, text, mouse input and dropped files of a window
+- `opengl` draws a triangle with OpenGL 3.3, also while the window is resized
+
+Run one by its name, after preparing the project as described below:
+
+```bash
+# Linux and macOS
+./kotlin run -- opengl
+
+# Windows
+kotlin.bat run -- opengl
+```
 
 ## Building from source
 

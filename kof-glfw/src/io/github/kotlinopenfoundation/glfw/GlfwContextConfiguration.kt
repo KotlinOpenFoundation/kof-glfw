@@ -25,6 +25,13 @@ sealed interface GlfwContextConfiguration {
   /** The desired format of the default framebuffer. */
   val framebuffer: GlfwFramebufferConfiguration
 
+  /**
+   * The context whose objects, e.g. textures and buffers, the new one can use too, or `null` for none.
+   * It must have been created with the same [creationApi],
+   * and must not be current on another thread while the window is created.
+   */
+  val sharedWith: GlfwContext?
+
   /** The API used to create the context. */
   val creationApi: GlfwContextCreationApi
 
@@ -56,6 +63,7 @@ sealed interface GlfwContextConfiguration {
     val profile: GlfwOpenGLProfile? = null,
     val isForwardCompatible: Boolean = false,
     override val framebuffer: GlfwFramebufferConfiguration = GlfwFramebufferConfiguration(),
+    override val sharedWith: GlfwContext? = null,
     override val creationApi: GlfwContextCreationApi = GlfwContextCreationApi.Native,
     override val robustness: GlfwContextRobustness? = null,
     override val releaseBehavior: GlfwContextReleaseBehavior? = null,
@@ -72,6 +80,7 @@ sealed interface GlfwContextConfiguration {
   data class OpenGLES(
     override val version: GlfwContextVersion,
     override val framebuffer: GlfwFramebufferConfiguration = GlfwFramebufferConfiguration(),
+    override val sharedWith: GlfwContext? = null,
     override val creationApi: GlfwContextCreationApi = GlfwContextCreationApi.Native,
     override val robustness: GlfwContextRobustness? = null,
     override val releaseBehavior: GlfwContextReleaseBehavior? = null,
