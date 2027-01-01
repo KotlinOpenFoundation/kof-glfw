@@ -4,12 +4,14 @@ import cnames.structs.VkInstance_T
 import cnames.structs.VkPhysicalDevice_T
 import cnames.structs.VkSurfaceKHR_T
 import io.github.kotlinopenfoundation.glfw.cinterop.glfwWindowHint
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanInstanceHandle
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanPhysicalDeviceHandle
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanQueueFamilyIndex
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanSurfaceHandle
-import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
 import io.github.kotlinopenfoundation.vulkan.cinterop.*
+import io.github.kotlinopenfoundation.vulkan.wrapper.VulkanApiVersion
+import io.github.kotlinopenfoundation.vulkan.wrapper.VulkanNativeInterop
+import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanInstanceHandle
+import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanPhysicalDeviceHandle
+import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanSurfaceHandle
+import io.github.kotlinopenfoundation.vulkan.wrapper.indices.VulkanQueueFamilyIndex
+import io.github.kotlinopenfoundation.vulkan.wrapper.loader.VulkanLoader
 import kotlinx.cinterop.*
 
 private const val UNKNOWN_WINDOW_HINT = -1
@@ -20,17 +22,31 @@ private const val UNKNOWN_WINDOW_HINT = -1
  * It supports the surface extensions of all platforms.
  * GLFW passes the Vulkan handles through without accessing them, so they are arbitrary addresses.
  */
-@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class)
+@OptIn(ExperimentalForeignApi::class, VulkanNativeInterop::class)
 internal object FakeVulkan {
-  val instance = VulkanInstanceHandle(checkNotNull(0x10L.toCPointer<VkInstance_T>()))
+  // the instances need the extensions and the loader, and properties of an object are initialized in order
+  val instanceExtensions = listOf(
+    "VK_KHR_surface",
+    "VK_KHR_win32_surface",
+    "VK_EXT_metal_surface",
+    "VK_KHR_xlib_surface",
+    "VK_KHR_xcb_surface",
+    "VK_KHR_wayland_surface",
+  )
+
+  val loader: PFN_vkGetInstanceProcAddr = staticCFunction { _, functionName ->
+    functionOf(functionName?.toKString().orEmpty())
+  }
+
+  val instance = instanceAt(0x10L)
 
   /** An instance in which creating surfaces fails with `VK_ERROR_OUT_OF_HOST_MEMORY`. */
-  val instanceOutOfMemory = VulkanInstanceHandle(checkNotNull(0x20L.toCPointer<VkInstance_T>()))
+  val instanceOutOfMemory = instanceAt(0x20L)
 
   /** An instance in which creating a surface succeeds, but makes a failing GLFW call. */
-  val instanceMisusingGlfw = VulkanInstanceHandle(checkNotNull(0x60L.toCPointer<VkInstance_T>()))
+  val instanceMisusingGlfw = instanceAt(0x60L)
 
-  val physicalDevice = VulkanPhysicalDeviceHandle(checkNotNull(0x30L.toCPointer<VkPhysicalDevice_T>()))
+  val physicalDevice = VulkanPhysicalDeviceHandle(checkNotNull(0x30L.toCPointer<VkPhysicalDevice_T>()), instance)
 
   /** The only queue family of [physicalDevice] that supports presentation. */
   val presentingQueueFamily = VulkanQueueFamilyIndex(1u)
@@ -47,25 +63,19 @@ internal object FakeVulkan {
   /** The surfaces destroyed since the last [reset]. */
   val surfaceDestructions: List<SurfaceDestruction> get() = mutableSurfaceDestructions
 
-  val instanceExtensions = listOf(
-    "VK_KHR_surface",
-    "VK_KHR_win32_surface",
-    "VK_EXT_metal_surface",
-    "VK_KHR_xlib_surface",
-    "VK_KHR_xcb_surface",
-    "VK_KHR_wayland_surface",
-  )
-
-  val loader: PFN_vkGetInstanceProcAddr = staticCFunction { _, functionName ->
-    functionOf(functionName?.toKString().orEmpty())
-  }
-
   /** A loader that finds no functions, like a broken Vulkan installation. */
   val emptyLoader: PFN_vkGetInstanceProcAddr = staticCFunction { _, _ -> null }
 
   fun reset() {
     mutableSurfaceDestructions.clear()
   }
+
+  private fun instanceAt(address: Long) = VulkanInstanceHandle(
+    checkNotNull(address.toCPointer<VkInstance_T>()) { "The address of an instance must not be 0" },
+    VulkanLoader(loader),
+    VulkanApiVersion.V1_0,
+    instanceExtensions
+  )
 
   private fun functionOf(name: String): PFN_vkVoidFunction? = when {
     name == "vkEnumerateInstanceExtensionProperties" -> enumerateInstanceExtensions.reinterpret()
@@ -91,7 +101,7 @@ internal object FakeVulkan {
 
   /** All `vkGetPhysicalDevice*PresentationSupportKHR` functions start with these parameters; the others are ignored. */
   private val getPresentationSupport = staticCFunction { _: VkPhysicalDevice?, queueFamilyIndex: UInt ->
-    if (queueFamilyIndex == presentingQueueFamily.value) VK_TRUE else VK_FALSE
+    if (queueFamilyIndex == presentingQueueFamily.vulkanValue) VK_TRUE else VK_FALSE
   }
 
   /** All `vkCreate*Surface*` functions have these parameters, the create info being platform-specific. */

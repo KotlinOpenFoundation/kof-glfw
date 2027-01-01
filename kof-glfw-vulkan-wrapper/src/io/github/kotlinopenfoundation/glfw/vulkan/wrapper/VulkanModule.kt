@@ -1,10 +1,6 @@
 package io.github.kotlinopenfoundation.glfw.vulkan.wrapper
 
 import io.github.kotlinopenfoundation.glfw.cinterop.GLFW_TRUE
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanInstanceHandle
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanPhysicalDeviceHandle
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanQueueFamilyIndex
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanSurfaceHandle
 import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.ApiUnavailableGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.InvalidValueGlfwException
@@ -19,6 +15,12 @@ import io.github.kotlinopenfoundation.glfw.wrapper.hints.GlfwInitHint
 import io.github.kotlinopenfoundation.glfw.wrapper.hints.GlfwWindowHint
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwWindowHandle
 import io.github.kotlinopenfoundation.vulkan.cinterop.*
+import io.github.kotlinopenfoundation.vulkan.wrapper.VulkanNativeInterop
+import io.github.kotlinopenfoundation.vulkan.wrapper.functions.vkDestroySurfaceKHR
+import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanInstanceHandle
+import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanPhysicalDeviceHandle
+import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanSurfaceHandle
+import io.github.kotlinopenfoundation.vulkan.wrapper.indices.VulkanQueueFamilyIndex
 import kotlinx.cinterop.*
 
 // GLFW reference: https://www.glfw.org/docs/3.4/group__vulkan.html
@@ -74,10 +76,10 @@ fun glfwInitVulkanLoader(loader: PFN_vkGetInstanceProcAddr?) {
  * @since GLFW 3.2
  */
 @GlfwNativeInterop
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, VulkanNativeInterop::class)
 fun glfwGetInstanceProcAddress(instance: VulkanInstanceHandle?, procName: String): PFN_vkVoidFunction? =
   glfwNativeCall {
-    io.github.kotlinopenfoundation.glfw.cinterop.glfwGetInstanceProcAddress(instance?.pointer, procName)
+    io.github.kotlinopenfoundation.glfw.cinterop.glfwGetInstanceProcAddress(instance?.nativePointer, procName)
   }
 
 /**
@@ -99,14 +101,14 @@ fun glfwGetInstanceProcAddress(instance: VulkanInstanceHandle?, procName: String
  * @throws PlatformErrorGlfwException If a platform-specific error occurred.
  * @since GLFW 3.2
  */
-@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class)
+@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class, VulkanNativeInterop::class)
 fun glfwGetPhysicalDevicePresentationSupport(
   instance: VulkanInstanceHandle,
   physicalDevice: VulkanPhysicalDeviceHandle,
   queueFamilyIndex: VulkanQueueFamilyIndex
 ): Boolean = GLFW_TRUE == glfwNativeCall {
   io.github.kotlinopenfoundation.glfw.cinterop.glfwGetPhysicalDevicePresentationSupport(
-    instance.pointer, physicalDevice.pointer, queueFamilyIndex.value
+    instance.nativePointer, physicalDevice.nativePointer, queueFamilyIndex.vulkanValue
   )
 }
 
@@ -115,7 +117,7 @@ fun glfwGetPhysicalDevicePresentationSupport(
  *
  * The window must have been created with [GlfwWindowHint.ClientApi] set to `GlfwClientApi.NoApi`.
  *
- * The surface must be destroyed with `vkDestroySurfaceKHR` before the window and the instance;
+ * The surface must be destroyed with [vkDestroySurfaceKHR] before the window and the instance;
  * GLFW does not destroy it.
  *
  * On macOS this function creates a `CAMetalLayer` and sets it for the content view of the window,
@@ -144,7 +146,8 @@ fun glfwCreateWindowSurface(instance: VulkanInstanceHandle, window: GlfwWindowHa
 /**
  * Variant of [glfwCreateWindowSurface] for surfaces whose memory is allocated by [allocator].
  *
- * The surface must be destroyed with a compatible allocator.
+ * The surface must be destroyed with a compatible allocator, which [vkDestroySurfaceKHR] does not support.
+ * Call the function returned by [glfwGetInstanceProcAddress] instead.
  *
  * @param instance The Vulkan instance to create the surface in,
  *   created with the extensions returned by [glfwGetRequiredInstanceExtensions].
@@ -166,7 +169,7 @@ fun glfwCreateWindowSurface(
   allocator: CPointer<VkAllocationCallbacks>
 ): VulkanSurfaceHandle = createWindowSurface(instance, window, allocator)
 
-@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class)
+@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class, VulkanNativeInterop::class)
 private fun createWindowSurface(
   instance: VulkanInstanceHandle,
   window: GlfwWindowHandle,
@@ -176,7 +179,7 @@ private fun createWindowSurface(
   var result = VK_SUCCESS
   val createdSurface = glfwNativeCreationCall(release = { destroySurface(instance, it, allocator) }) {
     result = io.github.kotlinopenfoundation.glfw.cinterop.glfwCreateWindowSurface(
-      instance.pointer, window.nativePointer, allocator, surface.ptr
+      instance.nativePointer, window.nativePointer, allocator, surface.ptr
     )
     surface.value.takeIf { result == VK_SUCCESS }
   }
@@ -187,7 +190,7 @@ private fun createWindowSurface(
   )
 }
 
-@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class)
+@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class, VulkanNativeInterop::class)
 private fun destroySurface(
   instance: VulkanInstanceHandle,
   surface: VkSurfaceKHR,
@@ -197,5 +200,5 @@ private fun destroySurface(
     checkNotNull(glfwGetInstanceProcAddress(instance, "vkDestroySurfaceKHR")) {
       "vkDestroySurfaceKHR is not available, so $surface of $instance is not destroyed"
     }.reinterpret()
-  destroySurface(instance.pointer, surface, allocator)
+  destroySurface(instance.nativePointer, surface, allocator)
 }
