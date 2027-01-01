@@ -31,7 +31,7 @@ so you can write Kotlin-first native applications for Windows, macOS, and Linux 
 - `kof-glfw-interop` - C bindings that allow calling GLFW functions from Kotlin/Native directly
 - `kof-glfw-wrapper` - type-safe Kotlin/Native wrapper around the C bindings that maps closely to the GLFW API
 - `kof-glfw-vulkan-wrapper` - wrapper of the GLFW functions using Vulkan types,
-  which come from [kof-vulkan](https://github.com/KotlinOpenFoundation/kof-vulkan),
+  which come from the wrapper of [kof-vulkan](https://github.com/KotlinOpenFoundation/kof-vulkan),
   e.g. for creating a Vulkan surface of a window
 - `kof-glfw` (in development, see the [design](docs/kotlin-api-design.md)) - Kotlin-first API on top of the wrapper
 
@@ -122,8 +122,8 @@ Notes:
 ### 3) Using Vulkan
 
 Add the dependency `io.github.kotlinopenfoundation:kof-glfw-vulkan-wrapper:VERSION`,
-which includes `kof-glfw-wrapper` and the Vulkan bindings `kof-vulkan-interop`.
-The Vulkan bindings are published by a separate project, so add its repository too:
+which includes `kof-glfw-wrapper` and the Vulkan wrapper `kof-vulkan-swapchain-wrapper`.
+The Vulkan wrapper is published by a separate project, so add its repository too:
 
 ```kotlin
 repositories {
@@ -137,29 +137,58 @@ repositories {
 }
 ```
 
-The bindings contain no Vulkan functions, only their pointer types, so applications don't link the Vulkan loader.
-Get the functions from GLFW, which loads the Vulkan loader at runtime:
+GLFW loads the Vulkan loader at runtime, so applications don't link it.
+Create the instance with the same loader and the extensions GLFW requires,
+and the window without a client API:
 
 ```kotlin
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.glfwGetInstanceProcAddress
-import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
-import io.github.kotlinopenfoundation.vulkan.cinterop.PFN_vkCreateInstance
-import kotlinx.cinterop.*
+import io.github.kotlinopenfoundation.geometry.IntVector2
+import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.*
+import io.github.kotlinopenfoundation.glfw.wrapper.*
+import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwClientApi
+import io.github.kotlinopenfoundation.glfw.wrapper.hints.GlfwWindowHint
+import io.github.kotlinopenfoundation.vulkan.wrapper.VulkanNativeInterop
+import io.github.kotlinopenfoundation.vulkan.wrapper.functions.*
+import io.github.kotlinopenfoundation.vulkan.wrapper.loader.VulkanLoader
+import io.github.kotlinopenfoundation.vulkan.wrapper.structs.VulkanInstanceCreateInfo
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.reinterpret
 
-@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class)
-fun loadVkCreateInstance(): PFN_vkCreateInstance =
-  checkNotNull(glfwGetInstanceProcAddress(null, "vkCreateInstance")) { "vkCreateInstance is not available" }
-    .reinterpret()
+fun main() {
+  glfwInit()
+  try {
+    val createInfo = VulkanInstanceCreateInfo(enabledExtensionNames = glfwGetRequiredInstanceExtensions())
+    val instance = vkCreateInstance(loaderOfGlfw(), createInfo)
+
+    glfwWindowHint(GlfwWindowHint.ClientApi, GlfwClientApi.NoApi)
+    val window = glfwCreateWindow(IntVector2(800, 600), "Hello Vulkan")
+    val surface = glfwCreateWindowSurface(instance, window)
+
+    // Create a device and a swapchain for the surface, and render here
+
+    vkDestroySurfaceKHR(instance, surface)
+    glfwDestroyWindow(window)
+    vkDestroyInstance(instance)
+  } finally {
+    glfwTerminate()
+  }
+}
+
+@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class, VulkanNativeInterop::class)
+fun loaderOfGlfw(): VulkanLoader {
+  val getInstanceProcAddr = checkNotNull(glfwGetInstanceProcAddress(null, "vkGetInstanceProcAddr")) {
+    "vkGetInstanceProcAddr is not available"
+  }
+  return VulkanLoader(getInstanceProcAddr.reinterpret())
+}
 ```
 
-Create the instance with the extensions returned by `glfwGetRequiredInstanceExtensions()`,
-and the window with the hint `GlfwWindowHint.ClientApi` set to `GlfwClientApi.NoApi`.
-Then `glfwCreateWindowSurface(VulkanInstanceHandle(instance), window)` returns the surface,
-whose `nativePointer` is the `VkSurfaceKHR` to pass to Vulkan functions.
+Destroy the surface first, then the window and the instance, and only then call `glfwTerminate()`,
+which may unload the Vulkan loader.
 
-On macOS, MoltenVK is listed as a physical device only
-if the instance is also created with the `VK_KHR_portability_enumeration` extension
-and the flag `VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR`.
+On macOS, MoltenVK is listed as a physical device only if the instance is also created
+with the extension `VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME`
+and the flag `VulkanInstanceCreateFlags.EnumeratePortability`.
 
 ### 4) Accessing the native window
 
@@ -221,8 +250,8 @@ The GLFW static library is provided by the local `plugins/glfw-natives` plugin i
 pre-built releases are downloaded for Windows and macOS, and GLFW is compiled from source via CMake
 for the host architecture on Linux.
 
-The Vulkan bindings are resolved from the GitHub Packages of `kof-vulkan`,
-which require a token (classic) with the `read:packages` scope although the package is public.
+The Vulkan bindings and their wrapper are resolved from the GitHub Packages of `kof-vulkan`,
+which require a token (classic) with the `read:packages` scope although the packages are public.
 Put it into a git-ignored `local.properties` file in the project root;
 without this file, no `kotlin` command can read the project:
 
