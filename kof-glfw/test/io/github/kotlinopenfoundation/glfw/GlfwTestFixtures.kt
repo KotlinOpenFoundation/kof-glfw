@@ -1,7 +1,11 @@
 package io.github.kotlinopenfoundation.glfw
 
 import io.github.kotlinopenfoundation.geometry.IntVector2
+import io.github.kotlinopenfoundation.glfw.wrapper.GlfwNativeInterop
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwPlatform
+import io.github.kotlinopenfoundation.glfw.wrapper.glfwNativeCall
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.TransferMode
 import kotlin.native.concurrent.Worker
@@ -22,6 +26,26 @@ internal fun Glfw.createTestWindow(
 internal fun Glfw.createHiddenWindow(
   context: GlfwContextConfiguration = GlfwContextConfiguration.OpenGL()
 ): GlfwContextWindow = createWindow(IntVector2(320, 240), "kof-glfw context test", context) { isVisible = false }
+
+/** Returns a list to which the following events are added. */
+internal fun <T> GlfwEventSource<T>.record(): List<T> =
+  mutableListOf<T>().also { events -> listen(events::add) }
+
+/**
+ * Runs [invoke] with a native callback of GLFW, for events the Null platform does not send.
+ * GLFW returns the callback only when it is replaced, so it is removed and set again with [setCallback].
+ */
+@OptIn(ExperimentalForeignApi::class, GlfwNativeInterop::class)
+internal fun <C : CPointer<*>> Glfw.invokeCallback(setCallback: (C?) -> C?, invoke: (callback: C) -> Unit) =
+  calls.run("test") { glfwNativeCall { invokeCallbackWithoutCall(setCallback, invoke) } }
+
+/** Like [invokeCallback], but like the system while the application shows a native dialog. */
+@OptIn(ExperimentalForeignApi::class)
+internal fun <C : CPointer<*>> invokeCallbackWithoutCall(setCallback: (C?) -> C?, invoke: (callback: C) -> Unit) {
+  val callback = checkNotNull(setCallback(null)) { "The callback is not set, as there is no listener for the event" }
+  val _ = setCallback(callback)
+  invoke(callback)
+}
 
 /** Runs [block] on another thread and returns its result or failure. */
 internal fun <T> onOtherThread(block: () -> T): Result<T> = withOtherThread { it.run(block) }

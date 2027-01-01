@@ -45,6 +45,58 @@ class GlfwWaylandTest {
     assertNull(glfw.createTestWindow().placement)
   }
 
+  @Test
+  fun `monitors have no gamma`() = withWaylandSession { glfw ->
+    assertNull(glfw.monitors.first().gamma)
+  }
+
+  /** GLFW alone would never show it. */
+  @Test
+  fun `a hidden window appears in full screen with its first frame`() = withWaylandSession { glfw ->
+    val monitor = glfw.monitors.first()
+    val initialSize = IntVector2(320, 240)
+    val window = glfw.createWindow(initialSize, "kof-glfw test") { isVisible = false }
+
+    window.enterFullScreen(monitor)
+    window.context.makeCurrent()
+    window.refreshRequests.listen { window.context.swapBuffers() }
+    window.context.swapBuffers()
+    val start = TimeSource.Monotonic.markNow()
+    while (window.size == initialSize && start.elapsedNow() < 5.seconds) glfw.waitEvents(50.milliseconds)
+
+    // the exact size depends on the scale of the monitor
+    assertNotEquals(initialSize, window.size)
+    assertSame(monitor, window.fullScreenMonitor)
+  }
+
+  @Test
+  fun `a window created in full screen gets another size than the configured one`() = withWaylandSession { glfw ->
+    val monitor = glfw.monitors.first()
+
+    val desktopSize = glfw.createTestWindow().size
+
+    val window = glfw.createTestWindow { fullScreenMonitor = monitor }
+
+    // the exact size depends on the scale of the monitor
+    assertNotEquals(desktopSize, window.size)
+    assertSame(monitor, window.fullScreenMonitor)
+  }
+
+  @Test
+  fun `a window leaves full screen with or without a position`() = withWaylandSession { glfw ->
+    val window = glfw.createTestWindow()
+    val desktopSize = IntVector2(500, 400)
+    val ignoredPosition = IntVector2(30, 40)
+
+    listOf(null, ignoredPosition).forEach { position ->
+      window.enterFullScreen(glfw.monitors.first())
+      window.leaveFullScreen(desktopSize, position)
+
+      assertNull(window.fullScreenMonitor)
+      assertEquals(desktopSize, window.size)
+    }
+  }
+
   @OptIn(ExperimentalForeignApi::class)
   private fun withWaylandSession(test: (Glfw) -> Unit) {
     if (getenv("WAYLAND_DISPLAY") == null) {

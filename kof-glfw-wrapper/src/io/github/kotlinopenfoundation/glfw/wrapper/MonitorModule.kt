@@ -3,6 +3,7 @@ package io.github.kotlinopenfoundation.glfw.wrapper
 import cnames.structs.GLFWmonitor
 import io.github.kotlinopenfoundation.glfw.cinterop.GLFWgammaramp
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwConnectionEvent
+import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwErrorCode
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.FeatureUnavailableGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.InvalidValueGlfwException
 import io.github.kotlinopenfoundation.glfw.wrapper.exception.NotInitializedGlfwException
@@ -261,6 +262,8 @@ internal fun dispatchMonitorEvent(monitor: CPointer<GLFWmonitor>?, event: Int) {
   captureCallbackFailure {
     val handle = GlfwMonitorHandle(checkNotNull(monitor) { "GLFW invoked the monitor callback without a monitor" })
     val connectionEvent = checkNotNull(GlfwConnectionEvent.fromGlfwValue(event)) { "GLFW reported unknown monitor event $event" }
+    // before the callback, GLFW moves the full-screen windows of the monitor, which Wayland does not support
+    if (connectionEvent == GlfwConnectionEvent.Disconnected) discardGlfwError(GlfwErrorCode.FeatureUnavailable)
     try {
       monitorCallbackReference.value?.invoke(handle, connectionEvent)
     } finally {

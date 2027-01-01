@@ -21,13 +21,38 @@ class GlfwWindowConfiguration internal constructor() {
   /** Whether the window has decorations such as a border and a title bar. */
   var isDecorated: Boolean = true
 
+  /**
+   * The monitor on which the window is in full screen, or `null` for a window on the desktop.
+   *
+   * The window gets the size of the monitor, which keeps its current video mode unless [fullScreenVideoMode] is set.
+   * The mode can change nevertheless if the framebuffer has no color depth or another one,
+   * see [GlfwFramebufferConfiguration].
+   *
+   * The window is always visible, so [isVisible] has no effect, and neither have [isFocused] and [isMaximized].
+   * [isDecorated] and [isFloating] apply after it left the full screen.
+   */
+  var fullScreenMonitor: GlfwMonitor? = null
+
+  /**
+   * The video mode to which [fullScreenMonitor] switches, or `null` to keep its current one.
+   *
+   * The monitor switches to the supported mode closest to the color depth of the framebuffer,
+   * the requested size and the requested refresh rate, in this order.
+   * On Wayland, the mode never changes.
+   */
+  var fullScreenVideoMode: GlfwRequestedVideoMode? = null
+
   /** Whether the window gets the input focus when it is created. */
   var isFocused: Boolean = true
 
   /** Whether the window gets the input focus when it is shown. */
   var focusesOnShow: Boolean = true
 
-  /** Whether a full-screen window is iconified when it loses the input focus. */
+  /**
+   * Whether a full-screen window is iconified when it loses the input focus.
+   * On X11 without a window manager supporting full screen (EWMH), losing it makes [Glfw.pollEvents] throw,
+   * as GLFW cannot iconify the window then.
+   */
   var iconifiesOnFocusLoss: Boolean = true
 
   /** Whether the window stays above other windows. */
@@ -103,5 +128,23 @@ class GlfwWindowConfiguration internal constructor() {
     glfwWindowHint(GlfwWindowHint.WaylandAppId, waylandAppId)
     glfwWindowHint(GlfwWindowHint.X11ClassName, x11ClassName)
     glfwWindowHint(GlfwWindowHint.X11InstanceName, x11InstanceName)
+  }
+}
+
+/**
+ * A video mode requested for a full-screen window, which gets the closest one its monitor supports.
+ *
+ * @param size The size in screen coordinates, which must be positive.
+ * @param refreshRate The refresh rate in Hz, which must not be negative, or `null` for the highest one.
+ * @throws IllegalArgumentException If [size] is not positive or [refreshRate] is negative.
+ */
+data class GlfwRequestedVideoMode(
+  val size: IntVector2,
+  val refreshRate: Int? = null
+) {
+  init {
+    require(size.x > 0 && size.y > 0) { "The size of the video mode must be positive, got $size" }
+    // GLFW accepts some negative ones, depending on the function, and then selects an unexpected mode
+    require(refreshRate == null || refreshRate >= 0) { "The refresh rate must not be negative, got $refreshRate" }
   }
 }

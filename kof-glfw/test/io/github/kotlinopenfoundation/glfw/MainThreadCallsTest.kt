@@ -28,6 +28,21 @@ class MainThreadCallsTest {
   }
 
   @Test
+  fun `an action after the call can release objects`() {
+    calls.run("outer") {
+      calls.runCallback {
+        calls.runAfterCall {
+          calls.release("close") { steps += "release" }
+          steps += "action"
+        }
+      }
+      steps += "outer"
+    }
+
+    assertEquals(listOf("outer", "action", "release"), steps)
+  }
+
+  @Test
   fun `a release requested by another release runs too`() {
     calls.run("outer") {
       calls.release("close") {

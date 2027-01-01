@@ -130,13 +130,35 @@ internal inline fun captureCallbackFailure(callbackBody: () -> Unit) {
  * Variant of [captureCallbackFailure] for callbacks that must return a value to GLFW,
  * which is [resultOnFailure] if they fail.
  */
-internal inline fun <T> captureCallbackFailure(resultOnFailure: T, callbackBody: () -> T): T =
-  try {
+internal inline fun <T> captureCallbackFailure(resultOnFailure: T, callbackBody: () -> T): T {
+  val isOutsideCall = enterCallback()
+  return try {
     callbackBody()
   } catch (failure: Throwable) {
     recordCallbackFailure(failure)
     resultOnFailure
+  } finally {
+    if (isOutsideCall) leaveCallbackOutsideCall()
   }
+}
+
+/**
+ * Starts a callback and returns whether the system invoked it without a [glfwCall], e.g. during a native dialog.
+ *
+ * It then counts as a call itself. Otherwise, a call made by the callback would be the outermost one,
+ * and throw the failure of an earlier callback that has nothing to do with it.
+ */
+internal fun enterCallback(): Boolean {
+  if (innermostCall != null) return false
+  innermostCall = GlfwCallInProgress(enclosingCall = null)
+  return true
+}
+
+/** Ends a callback for which [enterCallback] returned `true`; its failure stays pending until the next call. */
+internal fun leaveCallbackOutsideCall() {
+  innermostCall?.reportedError?.let { logger.warn { "GLFW reported an error before or in a callback made without a call: $it" } }
+  innermostCall = null
+}
 
 internal fun recordCallbackFailure(failure: Throwable) {
   val pending = pendingCallbackFailure
@@ -209,6 +231,16 @@ internal fun takeGlfwErrorForApplication(): GlfwError? {
   val error = takeGlfwError()
   if (error != null) innermostCall?.reportedError = error
   return error
+}
+
+/** Forgets the last GLFW error if it has [code]; the call in progress still throws another one. */
+internal fun discardGlfwError(code: GlfwErrorCode) {
+  val error = takeGlfwError() ?: return
+  if (error.code == code) {
+    logger.debug { "Discarded GLFW error: $error" }
+    return
+  }
+  innermostCall?.reportedError = error
 }
 
 /** Returns and clears the last GLFW error of the calling thread. */

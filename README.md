@@ -215,8 +215,9 @@ On Linux, the X11 and Wayland system libraries are loaded by GLFW at runtime.
 
 The samples in `samples/kof-glfw-samples` use the Kotlin-first API:
 
-- `input` prints the keys, text, mouse input and dropped files of a window
-- `opengl` draws a triangle with OpenGL 3.3, also while the window is resized
+- `input` prints the keys, text, mouse input and dropped files of a window,
+  and the monitors and joysticks that are connected or disconnected
+- `opengl` draws a triangle with OpenGL 3.3, also while the window is resized, and in full screen with F11
 
 Run one by its name, after preparing the project as described below:
 
