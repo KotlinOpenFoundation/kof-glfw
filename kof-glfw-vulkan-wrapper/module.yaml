@@ -8,6 +8,7 @@ apply:
 dependencies:
   - //kof-glfw-wrapper: exported
   - $libs.kof.vulkan.interop: exported
+  - $libs.kof.vulkan.swapchain.wrapper: exported
 
 repositories:
   - id: KofVulkanGitHubPackages

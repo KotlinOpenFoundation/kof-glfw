@@ -1,6 +1,5 @@
 package io.github.kotlinopenfoundation.glfw.vulkan.wrapper
 
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanQueueFamilyIndex
 import io.github.kotlinopenfoundation.glfw.wrapper.*
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwClientApi
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwPlatform
@@ -11,6 +10,7 @@ import io.github.kotlinopenfoundation.glfw.wrapper.exception.PlatformErrorGlfwEx
 import io.github.kotlinopenfoundation.glfw.wrapper.hints.GlfwInitHint
 import io.github.kotlinopenfoundation.vulkan.cinterop.PFN_vkGetInstanceProcAddr
 import io.github.kotlinopenfoundation.vulkan.cinterop.VkAllocationCallbacks
+import io.github.kotlinopenfoundation.vulkan.wrapper.indices.VulkanQueueFamilyIndex
 import kotlinx.cinterop.COpaque
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi

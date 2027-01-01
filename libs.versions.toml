@@ -7,4 +7,5 @@ kotlin-logging = "8.0.7"
 
 [libraries]
 kof-vulkan-interop = { module = "io.github.kotlinopenfoundation:kof-vulkan-interop", version.ref = "kof-vulkan" }
+kof-vulkan-swapchain-wrapper = { module = "io.github.kotlinopenfoundation:kof-vulkan-swapchain-wrapper", version.ref = "kof-vulkan" }
 kotlin-logging = { module = "io.github.oshai:kotlin-logging", version.ref = "kotlin-logging" }

@@ -1,10 +1,14 @@
 package io.github.kotlinopenfoundation.glfw.vulkan.wrapper
 
-import io.github.kotlinopenfoundation.glfw.vulkan.wrapper.types.VulkanSurfaceHandle
+import io.github.kotlinopenfoundation.geometry.IntVector2
 import io.github.kotlinopenfoundation.glfw.wrapper.enums.GlfwPlatform
 import io.github.kotlinopenfoundation.glfw.wrapper.glfwGetFramebufferSize
 import io.github.kotlinopenfoundation.glfw.wrapper.glfwGetPlatform
 import io.github.kotlinopenfoundation.glfw.wrapper.types.GlfwWindowHandle
+import io.github.kotlinopenfoundation.vulkan.wrapper.functions.vkDestroySurfaceKHR
+import io.github.kotlinopenfoundation.vulkan.wrapper.functions.vkGetPhysicalDeviceSurfaceCapabilitiesKHR
+import io.github.kotlinopenfoundation.vulkan.wrapper.functions.vkGetPhysicalDeviceSurfaceSupportKHR
+import io.github.kotlinopenfoundation.vulkan.wrapper.handles.VulkanSurfaceHandle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -15,7 +19,9 @@ class GlfwVulkanDriverTest {
   @Test
   fun `a queue family that supports presentation can present to the created surface`() = VulkanDriver.use { driver ->
     withSurface(driver) { _, surface ->
-      assertTrue(driver.canPresent(presentingQueueFamilyOf(driver), surface))
+      val queueFamily = presentingQueueFamilyOf(driver)
+
+      assertTrue(vkGetPhysicalDeviceSurfaceSupportKHR(queueFamily.physicalDevice, queueFamily.index, surface))
     }
   }
 
@@ -25,9 +31,11 @@ class GlfwVulkanDriverTest {
     if (glfwGetPlatform() == GlfwPlatform.Wayland) return@use
 
     withSurface(driver) { window, surface ->
-      val extent = driver.currentExtentOf(surface, presentingQueueFamilyOf(driver).physicalDevice)
+      val physicalDevice = presentingQueueFamilyOf(driver).physicalDevice
 
-      assertEquals(glfwGetFramebufferSize(window), extent)
+      val extent = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface).currentExtent
+
+      assertEquals(glfwGetFramebufferSize(window), IntVector2(extent.width.toInt(), extent.height.toInt()))
     }
   }
 
@@ -37,7 +45,7 @@ class GlfwVulkanDriverTest {
     try {
       test(window, surface)
     } finally {
-      driver.destroy(surface)
+      vkDestroySurfaceKHR(driver.instance, surface)
     }
   }
 

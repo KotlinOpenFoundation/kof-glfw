@@ -41,8 +41,9 @@ GLFW is linked statically: the local `plugins/glfw-natives` plugin provides `lib
   - Depends on `kof-glfw-interop` and `kof-geometry`.
 - **`kof-glfw-vulkan-wrapper`** — Thin wrapper around the four GLFW functions using Vulkan types.
   - Package: `io.github.kotlinopenfoundation.glfw.vulkan.wrapper`.
-  - Depends on `kof-glfw-wrapper` and on `kof-vulkan-interop` of the separate `kof-vulkan` project,
-    which binds the Vulkan types.
+  - Depends on `kof-glfw-wrapper` and on two modules of the separate `kof-vulkan` project:
+    `kof-vulkan-swapchain-wrapper` has the Vulkan handles,
+    and `kof-vulkan-interop` the function pointers and the Vulkan allocator.
 - **`kof-glfw`** — High-level idiomatic Kotlin API, designed in `docs/kotlin-api-design.md`.
   - In development: the design lists the implemented steps.
   - Package: `io.github.kotlinopenfoundation.glfw`.
@@ -102,10 +103,10 @@ The wrapper lives under `kof-glfw-wrapper/src/.../wrapper/`:
   Positions, sizes and areas use the `kof-geometry` types.
 
 Key conventions:
-- Wrapper types are prefixed with `Glfw`, except joystick types (`Joystick`, `JoystickButtonState`, `JoystickHatDirection`, `JoystickHatState`), `MemoryAllocator` and the types of `kof-glfw-vulkan-wrapper`, which are prefixed with `Vulkan`
+- Wrapper types are prefixed with `Glfw`, except joystick types (`Joystick`, `JoystickButtonState`, `JoystickHatDirection`, `JoystickHatState`) and `MemoryAllocator`
 - A symbol GLFW ignores on other platforms (hints, `GlfwPlatform`) stays in common code;
   one GLFW does not contain there (native access) belongs to `src@<platform>`, in `NativeModule.<platform>.kt`
-- The public API must not expose C interop types; the exceptions (OpenGL proc address, custom allocator, native access, `nativePointer` of the handles) are marked `@GlfwNativeInterop` (opt-in). GLFW functions taking Vulkan types are in `kof-glfw-vulkan-wrapper`, which wraps the Vulkan handles in value classes: only their constructors and `nativePointer`, function pointers and the Vulkan allocator are marked `@GlfwNativeInterop`; the deprecated `glfwSetCharModsCallback` is not wrapped
+- The public API must not expose C interop types; the exceptions (OpenGL proc address, custom allocator, native access, `nativePointer` of the handles) are marked `@GlfwNativeInterop` (opt-in). GLFW functions taking Vulkan types are in `kof-glfw-vulkan-wrapper`, which uses the handles of the `kof-vulkan` wrapper: only its functions with function pointers or the Vulkan allocator are marked `@GlfwNativeInterop`, while the pointers of the handles need the opt-in `VulkanNativeInterop` of `kof-vulkan`; the deprecated `glfwSetCharModsCallback` is not wrapped
 - User pointers hold Kotlin objects (`Any?`) kept on the Kotlin side; per-object callbacks and user data are released by `glfwDestroyWindow`, `glfwTerminate` and monitor/joystick disconnection (`glfwInit` installs the monitor callback, the joystick callback is installed once joysticks are used, as it initializes joystick support)
 - `@OptIn(ExperimentalForeignApi::class)` on all FFI-touching code
 - KDoc on all public APIs with `@property`, `@since`, and GLFW doc references; each module file references its GLFW reference group in a `// GLFW reference:` line instead of section banners
